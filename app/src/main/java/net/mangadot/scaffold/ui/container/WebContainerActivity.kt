@@ -555,6 +555,7 @@ class WebContainerActivity : CosmicActivity() {
 
     override fun onDestroy() {
         if (clearCacheOnExit) binding.deckWebview.clearCache(true)
+        scriptEngine.detach()
         binding.deckWebview.destroy()
         super.onDestroy()
     }

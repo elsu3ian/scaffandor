@@ -238,7 +238,6 @@ class QuickBrowserActivity : CosmicActivity() {
         tab.web = web
         val engine = ScriptEngine(this, scripts, lifecycleScope)
         tab.scriptEngine = engine
-        val start = tab.url
         tab.setup = lifecycleScope.launch {
             engine.attach(web, BROWSER_ID)
             val enabled = scripts.getEnabledScriptsList()
@@ -246,7 +245,8 @@ class QuickBrowserActivity : CosmicActivity() {
             engine.register(web, enabled)
             if (tab.web !== web) return@launch
             if (state?.let(web::restoreState) != null && isWebPage(web.url.orEmpty())) return@launch
-            if (!start.isNullOrEmpty() && web.url == null) web.loadUrl(start)
+            val target = tab.url
+            if (!target.isNullOrEmpty() && web.url != target) web.loadUrl(target)
         }
         return web
     }
@@ -318,6 +318,8 @@ class QuickBrowserActivity : CosmicActivity() {
         tabs.remove(tab)
         tabs.forEach { if (it.opener === tab) it.opener = null }
         tab.setup?.cancel()
+        tab.scriptEngine?.detach()
+        tab.scriptEngine = null
         tab.web?.let { web ->
             pageHosts.remove(web)
             binding.browserPages.removeView(web)
@@ -683,7 +685,8 @@ class QuickBrowserActivity : CosmicActivity() {
         val web = webFor(current)
         // Clearing focus alone would hand it to the next button, which a hardware Enter key then presses
         web.requestFocus()
-        web.loadUrl(url)
+        // Wait for initial userscript registration if this tab is still setting up
+        if (current.setup?.isActive != true) web.loadUrl(url)
         saveTabs()
     }
 
@@ -889,16 +892,21 @@ class QuickBrowserActivity : CosmicActivity() {
         adBlockEngine.flushStats()
         cookies.flush()
         saveTabs()
+        current.web?.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        current.web?.onResume()
         usage.start()
     }
 
     override fun onDestroy() {
-        tabs.forEach { it.web?.destroy() }
+        tabs.forEach {
+            it.scriptEngine?.detach()
+            it.web?.destroy()
+        }
         super.onDestroy()
     }
 

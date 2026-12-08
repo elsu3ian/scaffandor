@@ -195,6 +195,7 @@ class InAppBrowserActivity : CosmicActivity() {
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                (view as? DeckWebView)?.pageStarted(url)
                 binding.browserTvHost.text = Uri.parse(url).host ?: url
                 pageHost = Uri.parse(url).host?.lowercase()
                 (view as? DeckWebView)?.shieldStats?.enter(pageHost)
@@ -270,10 +271,17 @@ class InAppBrowserActivity : CosmicActivity() {
 
     override fun onPause() {
         cookies.flush()
+        binding.browserWebview.onPause()
         super.onPause()
     }
 
+    override fun onResume() {
+        super.onResume()
+        binding.browserWebview.onResume()
+    }
+
     override fun onDestroy() {
+        scriptEngine.detach()
         binding.browserWebview.destroy()
         super.onDestroy()
     }
