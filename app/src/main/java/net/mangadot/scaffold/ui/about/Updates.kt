@@ -30,9 +30,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.BuildConfig
 import net.mangadot.scaffold.R
+import net.mangadot.scaffold.engine.HttpClients
 import net.mangadot.scaffold.ui.browser.ExternalLinks
 import net.mangadot.scaffold.ui.theme.CosmicCard
-import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 
 /**
@@ -146,12 +147,30 @@ object Updates {
         dialog.show()
     }
 
+    private var activeReceiver: BroadcastReceiver? = null
+
+    private fun clearReceiver(context: Context) {
+        val old = synchronized(this) {
+            activeReceiver.also { activeReceiver = null }
+        }
+        if (old != null) runCatching { context.unregisterReceiver(old) }
+    }
+
+    /** Only HTTPS GitHub APK URLs may be downloaded directly by the self-updater. */
+    internal fun isTrustedApkUrl(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        if (parsed.scheme != "https") return false
+        if (!parsed.encodedPath.endsWith(".apk", ignoreCase = true)) return false
+        val host = parsed.host.lowercase()
+        return host == "github.com" || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com")
+    }
+
     /**
      * Downloads the APK and hands it to Android's installer once it's in. Android asks, the first time, to let
-     * Scraffold install apps. A link that isn't an APK opens in the browser instead.
+     * Scraffold install apps. A link that isn't a trusted HTTPS APK opens in the browser instead.
      */
     private fun install(activity: Activity, found: Check.Available) {
-        if (!found.url.endsWith(".apk", ignoreCase = true)) {
+        if (!isTrustedApkUrl(found.url)) {
             ExternalLinks.open(activity, Uri.parse(found.url))
             return
         }
@@ -170,11 +189,12 @@ object Updates {
         }
         Toast.makeText(activity, "Downloading Scraffold v${found.version}…", Toast.LENGTH_SHORT).show()
 
+        clearReceiver(context)
         // Registered on the app rather than the screen, so leaving the screen doesn't lose the download
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(received: Context, intent: Intent) {
                 if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return
-                context.unregisterReceiver(this)
+                clearReceiver(context)
                 val apk = if (succeeded(downloads, id)) downloads.getUriForDownloadedFile(id) else null
                 if (apk == null) {
                     Toast.makeText(context, "The update didn't download. Try again from About.", Toast.LENGTH_LONG).show()
@@ -190,6 +210,7 @@ object Updates {
                 }
             }
         }
+        synchronized(this) { activeReceiver = receiver }
         ContextCompat.registerReceiver(
             context, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED
         )
@@ -239,7 +260,7 @@ object Updates {
     }
 
     private fun download(url: String): String? {
-        OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { response ->
+        HttpClients.shared.newCall(Request.Builder().url(url).build()).execute().use { response ->
             return if (response.isSuccessful) response.body?.string() else null
         }
     }
