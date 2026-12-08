@@ -5,10 +5,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -30,10 +35,40 @@ import java.util.concurrent.TimeUnit
 class MediaPlaybackService : Service() {
 
     private lateinit var session: MediaSession
+    private lateinit var audioManager: AudioManager
+    private lateinit var focusRequest: AudioFocusRequest
+    private var hasAudioFocus = false
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                current?.pause()
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         running = this
+        audioManager = getSystemService(AudioManager::class.java)
+        focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener({ change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    current?.pause()
+                }
+            }, handler)
+            .build()
+        ContextCompat.registerReceiver(
+            this,
+            noisyReceiver,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Media playback", NotificationManager.IMPORTANCE_LOW).apply {
                 setShowBadge(false)
@@ -77,9 +112,20 @@ class MediaPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(noisyReceiver) }
+        updateAudioFocus(false)
         running = null
         session.release()
         super.onDestroy()
+    }
+
+    private fun updateAudioFocus(playing: Boolean) {
+        if (playing && !hasAudioFocus) {
+            hasAudioFocus = audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } else if (!playing && hasAudioFocus) {
+            audioManager.abandonAudioFocusRequest(focusRequest)
+            hasAudioFocus = false
+        }
     }
 
     private fun refresh() {
@@ -89,6 +135,7 @@ class MediaPlaybackService : Service() {
     private fun buildNotification(): Notification {
         val media = current
         val playing = media?.isPlaying == true
+        updateAudioFocus(playing)
         val appName = media?.appName.orEmpty().ifEmpty { "Scraffold" }
         val title = titleOf(media, appName)
         // Who made it, and in which app: "Some Channel · YouTube", or just the app when the page doesn't say
@@ -155,6 +202,7 @@ class MediaPlaybackService : Service() {
     private fun publishState() {
         val media = current
         val playing = media?.isPlaying == true
+        updateAudioFocus(playing)
         val tracks = media?.hasTracks == true
         var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP
         if (tracks) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SKIP_TO_NEXT
