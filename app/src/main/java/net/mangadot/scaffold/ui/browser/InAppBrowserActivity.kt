@@ -31,6 +31,7 @@ import net.mangadot.scaffold.engine.BackgroundMedia
 import net.mangadot.scaffold.engine.DeckWebView
 import net.mangadot.scaffold.ui.shelf.MainActivity
 import net.mangadot.scaffold.engine.ScriptEngine
+import net.mangadot.scaffold.engine.SharedWorkerShim
 import net.mangadot.scaffold.engine.WebDownloads
 import net.mangadot.scaffold.ui.container.AppTasks
 import net.mangadot.scaffold.ui.container.ElementPicker
@@ -170,6 +171,7 @@ class InAppBrowserActivity : CosmicActivity() {
         cookies.setAcceptThirdPartyCookies(binding.browserWebview, true)
         binding.browserWebview.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                SharedWorkerShim.intercept(request)?.let { return it }
                 if (adblock) {
                     adBlockEngine.intercept(request, pageHost, (view as? DeckWebView)?.shieldStats)?.let { answer ->
                         appId?.let { adBlockEngine.recordBlockedForApp(it) }

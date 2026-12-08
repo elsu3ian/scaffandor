@@ -54,6 +54,7 @@ class DeckWebViewClient(
         request: WebResourceRequest
     ): WebResourceResponse? {
         val uri = request.url
+        SharedWorkerShim.intercept(request)?.let { return it }
         (view as? DeckWebView)?.watchRequest(request)
 
         // 1. Ad and tracker blocking

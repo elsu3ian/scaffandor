@@ -448,6 +448,7 @@ class DeckWebView @JvmOverloads constructor(
         ) {
             WebViewCompat.addDocumentStartJavaScript(this, brandsScript(context), setOf("*"))
         }
+        SharedWorkerShim.attach(this)
         PageShield.attach(this)
         files = PageFiles.attach(this)
     }

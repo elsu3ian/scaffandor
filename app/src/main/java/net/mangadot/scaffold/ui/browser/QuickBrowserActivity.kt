@@ -56,6 +56,7 @@ import net.mangadot.scaffold.engine.BackgroundMedia
 import net.mangadot.scaffold.engine.DeckWebView
 import net.mangadot.scaffold.engine.PageZoom
 import net.mangadot.scaffold.engine.ScriptEngine
+import net.mangadot.scaffold.engine.SharedWorkerShim
 import net.mangadot.scaffold.engine.TappedLink
 import net.mangadot.scaffold.engine.WebDownloads
 import net.mangadot.scaffold.ui.container.AppSwitcherBottomSheetDialog
@@ -116,6 +117,7 @@ class QuickBrowserActivity : CosmicActivity() {
 
     private val pageClient = object : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            SharedWorkerShim.intercept(request)?.let { return it }
             (view as? DeckWebView)?.watchRequest(request)
             if (adblock) {
                 adBlockEngine.intercept(request, pageHosts[view], (view as? DeckWebView)?.shieldStats)?.let {

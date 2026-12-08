@@ -46,6 +46,7 @@ object ServiceWorkerBlocker {
         val controller = profile?.serviceWorkerController ?: ServiceWorkerController.getInstance()
         controller.setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                SharedWorkerShim.intercept(request)?.let { return it }
                 val app = (appId ?: appFor(request))?.let { apps[it] }
                 val adblock = app?.adblock ?: GlobalWebSettingsStore.adblock(appContext)
                 return if (adblock) engine.intercept(request, app?.host) else null
