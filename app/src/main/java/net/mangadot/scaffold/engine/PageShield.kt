@@ -26,19 +26,44 @@ import java.util.concurrent.ConcurrentHashMap
 class PageShield private constructor(
     private val webView: DeckWebView,
     private val engine: AdBlockEngine,
-    private val token: String
+    private val token: String,
+    private val interfaceName: String
 ) {
+
+    private val bridge = Bridge()
+    private var baseHandler: ScriptHandler? = null
+    private var bridgeAttached = false
 
     /** Follows the shield setting of whatever the page belongs to. */
     @Volatile
-    var enabled = true
+    var enabled = false
         set(value) {
             field = value
-            if (!value) clearScriptlets()
+            val sync = { syncBridge() }
+            if (Looper.myLooper() == Looper.getMainLooper()) sync() else webView.post(sync)
         }
 
     private val scriptedOrigins = ConcurrentHashMap.newKeySet<String>()
     private val scriptHandlers = ConcurrentHashMap<String, ScriptHandler>()
+
+    @SuppressLint("RequiresFeature", "JavascriptInterface")
+    private fun syncBridge() {
+        if (enabled) {
+            if (!bridgeAttached) {
+                webView.addJavascriptInterface(bridge, interfaceName)
+                baseHandler = WebViewCompat.addDocumentStartJavaScript(webView, script(interfaceName, token), setOf("*"))
+                bridgeAttached = true
+            }
+        } else {
+            clearScriptlets()
+            if (bridgeAttached) {
+                baseHandler?.remove()
+                baseHandler = null
+                webView.removeJavascriptInterface(interfaceName)
+                bridgeAttached = false
+            }
+        }
+    }
 
     private fun clearScriptlets() {
         val clear = {
@@ -57,7 +82,7 @@ class PageShield private constructor(
     /** For a page about to load [url], on the main thread. */
     @SuppressLint("RequiresFeature")
     fun prepare(url: String) {
-        if (!enabled || ShieldSites.isOff(webView.context, Uri.parse(url).host)) return
+        if (!enabled || AdBlockEngine.isChallengeUrl(url) || ShieldSites.isOff(webView.context, Uri.parse(url).host)) return
         val origin = originOf(url) ?: return
         if (origin in scriptedOrigins) return
         val script = engine.cosmetics(url, waitForLists = false)?.takeIf { it.isNotEmpty() }?.let { JSONObject(it).optString("script") }.orEmpty()
@@ -79,7 +104,9 @@ class PageShield private constructor(
 
     // A frame goes by its own site and by the page it's in
     private fun siteOff(url: String): Boolean =
-        ShieldSites.isOff(webView.context, Uri.parse(url).host) || ShieldSites.isOff(webView.context, webView.shieldStats.top)
+        AdBlockEngine.isChallengeUrl(url) ||
+            ShieldSites.isOff(webView.context, Uri.parse(url).host) ||
+            ShieldSites.isOff(webView.context, webView.shieldStats.top)
 
     private inner class Bridge {
         @JavascriptInterface
@@ -109,15 +136,14 @@ class PageShield private constructor(
         private const val MAX_GENERIC_ITEMS = 2000
 
         /** Call after [AppProfiles.attach], which an added interface or script would block. */
-        @SuppressLint("RequiresFeature", "JavascriptInterface")
+        @SuppressLint("RequiresFeature")
         fun attach(webView: DeckWebView): PageShield? {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return null
             val token = UUID.randomUUID().toString()
-            val shield = PageShield(webView, AdBlockEngine.getInstance(webView.context), token)
-            // Random name plus a closed-over secret token so page scripts cannot invoke the bridge directly
+            // Random name plus a closed-over secret token so page scripts cannot invoke the bridge directly;
+            // the JS interface and document-start script are only installed while shield.enabled is true.
             val name = "_" + (1..12).map { ('a'..'z').random() }.joinToString("")
-            webView.addJavascriptInterface(shield.Bridge(), name)
-            WebViewCompat.addDocumentStartJavaScript(webView, script(name, token), setOf("*"))
+            val shield = PageShield(webView, AdBlockEngine.getInstance(webView.context), token, name)
             webView.shield = shield
             return shield
         }
@@ -455,6 +481,10 @@ class PageShield private constructor(
         // Generic rules name ad classes and ids found anywhere, so those are gathered as the page grows
         private fun script(name: String, token: String) = """
 (function () {
+  var host = (location.hostname || '').toLowerCase();
+  var path = location.pathname || '';
+  if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com') ||
+      path.indexOf('/cdn-cgi/challenge-platform/') === 0 || path.indexOf('/cdn-cgi/turnstile/') === 0) return;
   var shield = window.$name;
   if (!shield) return;
   try { delete window.$name; } catch (e) {}

@@ -398,6 +398,10 @@ class PageFiles private constructor(
 
         private fun script(name: String, token: String, event: String, pickEvent: String) = """
 (function () {
+  var host = (location.hostname || '').toLowerCase();
+  var path = location.pathname || '';
+  if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com') ||
+      path.indexOf('/cdn-cgi/challenge-platform/') === 0 || path.indexOf('/cdn-cgi/turnstile/') === 0) return;
   var bridge = window[${JSONObject.quote(name)}];
   if (!bridge) return;
   try { delete window[${JSONObject.quote(name)}]; } catch (e) {}
@@ -476,8 +480,8 @@ class PageFiles private constructor(
 
   // Desktop Chrome's save picker, which sites that put a file together write to as it comes in.
   // Newer WebViews have one of their own, but inside an app it has nowhere to save and answers
-  // as if the person cancelled, so this one always takes its place.
-  if (!window.isSecureContext || !window.WritableStream) return;
+  // as if the person cancelled, so this one always takes its place (top-level secure contexts only).
+  if (window.top !== window || !window.isSecureContext || !window.WritableStream) return;
 
   function asBlob(data) {
     if (data instanceof Blob) return data;
