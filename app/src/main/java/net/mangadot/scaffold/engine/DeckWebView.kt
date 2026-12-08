@@ -60,6 +60,9 @@ class DeckWebView @JvmOverloads constructor(
     @Volatile
     private var presentedDesktop = false
 
+    // WebView's real Android client-hint metadata, captured once before any desktop/mobile override
+    private var defaultUaMetadata: UserAgentMetadata? = null
+
     // Per site, the script that lays its phone pages out wide in desktop mode
     private val widened = HashMap<String, androidx.webkit.ScriptHandler>()
 
@@ -262,11 +265,12 @@ class DeckWebView @JvmOverloads constructor(
         )
 
         /** What client hints say, in the Sec-CH-UA headers and navigator.userAgentData alike. */
-        private fun chromeMetadata(context: Context, desktop: Boolean): UserAgentMetadata {
+        private fun chromeMetadata(context: Context, desktop: Boolean, base: UserAgentMetadata?): UserAgentMetadata {
             val brands = chromeBrands(context).map { (brand, major, full) ->
                 UserAgentMetadata.BrandVersion.Builder().setBrand(brand).setMajorVersion(major).setFullVersion(full).build()
             }
-            val builder = UserAgentMetadata.Builder()
+            val builder = if (!desktop && base != null) UserAgentMetadata.Builder(base) else UserAgentMetadata.Builder()
+            builder
                 .setBrandVersionList(brands)
                 .setFullVersion(chromeFullVersion(context))
                 .setMobile(!desktop)
@@ -276,6 +280,17 @@ class DeckWebView @JvmOverloads constructor(
                     .setBitness(cpu.bitness.toInt()).setWow64(false).setModel("")
             } else {
                 builder.setPlatform("Android")
+                if (base?.platformVersion.isNullOrEmpty()) {
+                    val release = Build.VERSION.RELEASE.orEmpty()
+                    if (release.isNotEmpty()) {
+                        val parts = release.split('.').take(3)
+                        val padded = (parts + List(3 - parts.size) { "0" }).joinToString(".")
+                        builder.setPlatformVersion(padded)
+                    }
+                }
+                if (base?.model.isNullOrEmpty() && !Build.MODEL.isNullOrEmpty()) {
+                    builder.setModel(Build.MODEL)
+                }
             }
             return builder.build()
         }
@@ -403,6 +418,9 @@ class DeckWebView @JvmOverloads constructor(
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            defaultUaMetadata = WebSettingsCompat.getUserAgentMetadata(settings)
+        }
         presentAs(desktop = false)
         // WebView names this app in an X-Requested-With header on every request, which no browser sends.
         // The allow-list meant to turn it off is still offered but does nothing (tried on WebView 124),
@@ -414,7 +432,7 @@ class DeckWebView @JvmOverloads constructor(
         presentedDesktop = desktop
         settings.userAgentString = if (desktop) desktopUserAgent(context) else mobileUserAgent(context)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
-            WebSettingsCompat.setUserAgentMetadata(settings, chromeMetadata(context, desktop))
+            WebSettingsCompat.setUserAgentMetadata(settings, chromeMetadata(context, desktop, defaultUaMetadata))
         }
     }
 
