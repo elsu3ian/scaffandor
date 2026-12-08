@@ -2,6 +2,7 @@ package net.mangadot.scaffold.engine
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.Looper
 import android.util.Log
 import android.webkit.JavascriptInterface
 import androidx.webkit.ScriptHandler
@@ -9,6 +10,8 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -20,14 +23,36 @@ import java.util.concurrent.ConcurrentHashMap
  * refuse them. So a site's scriptlets become a document-start script of their own as soon as a page
  * heads there, and run ahead of the site's own code from then on.
  */
-class PageShield private constructor(private val webView: DeckWebView, private val engine: AdBlockEngine) {
+class PageShield private constructor(
+    private val webView: DeckWebView,
+    private val engine: AdBlockEngine,
+    private val token: String
+) {
 
     /** Follows the shield setting of whatever the page belongs to. */
     @Volatile
     var enabled = true
+        set(value) {
+            field = value
+            if (!value) clearScriptlets()
+        }
 
     private val scriptedOrigins = ConcurrentHashMap.newKeySet<String>()
     private val scriptHandlers = ConcurrentHashMap<String, ScriptHandler>()
+
+    private fun clearScriptlets() {
+        val clear = {
+            scriptHandlers.values.forEach { it.remove() }
+            scriptHandlers.clear()
+            scriptedOrigins.clear()
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) clear() else webView.post(clear)
+    }
+
+    private fun authorized(given: String?): Boolean {
+        if (given.isNullOrEmpty()) return false
+        return MessageDigest.isEqual(given.toByteArray(Charsets.UTF_8), token.toByteArray(Charsets.UTF_8))
+    }
 
     /** For a page about to load [url], on the main thread. */
     @SuppressLint("RequiresFeature")
@@ -58,8 +83,8 @@ class PageShield private constructor(private val webView: DeckWebView, private v
 
     private inner class Bridge {
         @JavascriptInterface
-        fun page(url: String): String {
-            if (!enabled || siteOff(url)) return ""
+        fun page(token: String, url: String): String {
+            if (!authorized(token) || !enabled || siteOff(url)) return ""
             // Empty while the engine is still being built
             val found = engine.cosmetics(url, waitForLists = true)?.takeIf { it.isNotEmpty() } ?: return ""
             val data = JSONObject(found)
@@ -74,22 +99,25 @@ class PageShield private constructor(private val webView: DeckWebView, private v
         }
 
         @JavascriptInterface
-        fun generic(url: String, classes: String, ids: String): String {
-            if (!enabled || siteOff(url)) return ""
+        fun generic(token: String, url: String, classes: String, ids: String): String {
+            if (!authorized(token) || !enabled || siteOff(url)) return ""
             return AdblockNative.genericCss(url, strings(classes), strings(ids)).orEmpty()
         }
     }
 
     companion object {
+        private const val MAX_GENERIC_ITEMS = 2000
+
         /** Call after [AppProfiles.attach], which an added interface or script would block. */
         @SuppressLint("RequiresFeature", "JavascriptInterface")
         fun attach(webView: DeckWebView): PageShield? {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return null
-            val shield = PageShield(webView, AdBlockEngine.getInstance(webView.context))
-            // A name no site could know to look for, and gone before any of them runs
+            val token = UUID.randomUUID().toString()
+            val shield = PageShield(webView, AdBlockEngine.getInstance(webView.context), token)
+            // Random name plus a closed-over secret token so page scripts cannot invoke the bridge directly
             val name = "_" + (1..12).map { ('a'..'z').random() }.joinToString("")
             webView.addJavascriptInterface(shield.Bridge(), name)
-            WebViewCompat.addDocumentStartJavaScript(webView, script(name), setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(webView, script(name, token), setOf("*"))
             webView.shield = shield
             return shield
         }
@@ -104,7 +132,8 @@ class PageShield private constructor(private val webView: DeckWebView, private v
 
         private fun strings(json: String): Array<String> {
             val array = runCatching { JSONArray(json) }.getOrNull() ?: return emptyArray()
-            return Array(array.length()) { array.optString(it) }
+            val limit = minOf(array.length(), MAX_GENERIC_ITEMS)
+            return Array(limit) { array.optString(it) }
         }
 
         /**
@@ -424,15 +453,16 @@ class PageShield private constructor(private val webView: DeckWebView, private v
 """
 
         // Generic rules name ad classes and ids found anywhere, so those are gathered as the page grows
-        private fun script(name: String) = """
+        private fun script(name: String, token: String) = """
 (function () {
   var shield = window.$name;
   if (!shield) return;
   try { delete window.$name; } catch (e) {}
+  var token = ${JSONObject.quote(token)};
   var url = location.href;
   if (!/^https?:/.test(url)) return;
   var data;
-  try { data = JSON.parse(shield.page(url) || 'null'); } catch (e) { return; }
+  try { data = JSON.parse(shield.page(token, url) || 'null'); } catch (e) { return; }
   if (!data) return;
   if (data.script) {
     try { (0, eval)(data.script); } catch (e) {}
@@ -449,6 +479,7 @@ class PageShield private constructor(private val webView: DeckWebView, private v
         document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
       }
       sheet.replaceSync(css);
+      return;
     } catch (e) {}
     var target = document.head || document.documentElement;
     if (!target) return;
@@ -484,7 +515,7 @@ $PROCEDURAL
   var flush = function () {
     timer = 0;
     if (!classes.length && !ids.length) return;
-    var found = shield.generic(url, JSON.stringify(classes), JSON.stringify(ids));
+    var found = shield.generic(token, url, JSON.stringify(classes), JSON.stringify(ids));
     classes = [];
     ids = [];
     if (found) {
