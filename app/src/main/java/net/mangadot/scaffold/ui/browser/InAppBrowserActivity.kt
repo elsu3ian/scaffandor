@@ -166,6 +166,8 @@ class InAppBrowserActivity : CosmicActivity() {
             builtInZoomControls = true
             displayZoomControls = false
         }
+        cookies.setAcceptCookie(true)
+        cookies.setAcceptThirdPartyCookies(binding.browserWebview, true)
         binding.browserWebview.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (adblock) {

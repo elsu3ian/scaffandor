@@ -25,7 +25,7 @@ data class WebAppEntity(
     val allowLocation: Boolean = false,
     val allowDrm: Boolean = false,
     val acceptCookies: Boolean = true,
-    val thirdPartyCookies: Boolean = false,
+    val thirdPartyCookies: Boolean = true,
     val adblockEnabled: Boolean = false,
     val pinchZoom: Boolean = true,
     val userscriptsEnabled: Boolean = true,

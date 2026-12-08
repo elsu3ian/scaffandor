@@ -13,7 +13,7 @@ data class WebAppSettings(
     val allowCamera: Boolean = false,
     val allowMic: Boolean = false,
     val acceptCookies: Boolean = true,
-    val thirdPartyCookies: Boolean = false,
+    val thirdPartyCookies: Boolean = true,
     // Off until it is turned on in Settings
     val adblock: Boolean = false,
     val fullscreen: Boolean = true,
@@ -63,9 +63,18 @@ fun WebAppEntity.effectiveSettings(context: Context): WebAppSettings {
 
 object GlobalWebSettingsStore {
     private const val PREFS_NAME = "scraffold_web_defaults"
+    private const val KEY_MIGRATED_THIRD_PARTY_COOKIES = "migrated_third_party_cookies_v2"
 
     fun load(context: Context): WebAppSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // One-time migration for existing installs that saved the old false default (breaks CF Turnstile & SSO)
+        if (!prefs.getBoolean(KEY_MIGRATED_THIRD_PARTY_COOKIES, false)) {
+            val editor = prefs.edit().putBoolean(KEY_MIGRATED_THIRD_PARTY_COOKIES, true)
+            if (prefs.contains("third_party_cookies") && !prefs.getBoolean("third_party_cookies", true)) {
+                editor.putBoolean("third_party_cookies", true)
+            }
+            editor.apply()
+        }
         val defaults = WebAppSettings()
         return WebAppSettings(
             javascript = prefs.getBoolean("javascript", defaults.javascript),
@@ -100,6 +109,7 @@ object GlobalWebSettingsStore {
             .putBoolean("allow_mic", settings.allowMic)
             .putBoolean("accept_cookies", settings.acceptCookies)
             .putBoolean("third_party_cookies", settings.thirdPartyCookies)
+            .putBoolean(KEY_MIGRATED_THIRD_PARTY_COOKIES, true)
             .putBoolean("adblock", settings.adblock)
             .putBoolean("fullscreen", settings.fullscreen)
             .putBoolean("pinch_zoom", settings.pinchZoom)
