@@ -159,11 +159,11 @@ class DeckWebViewClient(
         return onRendererGone != null
     }
 
-    /** Compares the last two host labels, so a site's own subdomains and CDN hosts on it stay first-party. */
+    /** Uses the native Public Suffix List so multi-label TLDs (.co.uk, .github.io) are classified accurately. */
     private fun isThirdParty(uri: Uri): Boolean {
         val host = normalizeHost(uri.host)
         if (host.isEmpty() || pageHost.isEmpty()) return false
-        return host.split('.').takeLast(2) != pageHost.split('.').takeLast(2)
+        return AdblockNative.check(uri.toString(), "https://$pageHost/", "other", false) and AdblockNative.THIRD_PARTY != 0
     }
 
     private fun normalizeHost(host: String?): String {
