@@ -148,7 +148,9 @@ class AdBlockEngine private constructor(private val context: Context) {
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return null
         val host = uri.host?.lowercase() ?: return null
-        if (NEVER_BLOCKED.any { host == it || host.endsWith(".$it") }) return null
+        if (NEVER_BLOCKED.any { host == it || host.endsWith(".$it") } || isChallengeUrl(uri)) return null
+        val refererHost = request.requestHeaders["Referer"]?.let { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() }
+        if (refererHost != null && (refererHost == "challenges.cloudflare.com" || refererHost.endsWith(".challenges.cloudflare.com"))) return null
 
         firstLoad.await(FIRST_LOAD_WAIT_MS, TimeUnit.MILLISECONDS)
         val source = request.requestHeaders["Referer"] ?: siteUrl(pageHost)
@@ -235,7 +237,7 @@ class AdBlockEngine private constructor(private val context: Context) {
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return false
         val host = uri.host?.lowercase() ?: return false
-        if (NEVER_BLOCKED.any { host == it || host.endsWith(".$it") }) return false
+        if (NEVER_BLOCKED.any { host == it || host.endsWith(".$it") } || isChallengeUrl(uri)) return false
         val url = uri.toString()
         val source = siteUrl(sourceHost)
         // Rules written for page loads always count, and for a new window so do the lists' $popup rules
@@ -343,6 +345,20 @@ class AdBlockEngine private constructor(private val context: Context) {
         private val NEVER_BLOCKED = listOf("challenges.cloudflare.com", "accounts.google.com")
         // Addresses a page uses for itself, rather than ones that leave for an app
         private val PAGE_SCHEMES = setOf("about", "blob", "data", "javascript", "file")
+
+        /** Human verification and challenge endpoints that must never be blocked or redirected out. */
+        fun isChallengeUrl(uri: Uri): Boolean {
+            val host = uri.host?.lowercase().orEmpty()
+            if (host == "challenges.cloudflare.com" || host.endsWith(".challenges.cloudflare.com")) return true
+            val path = uri.path.orEmpty()
+            return path.startsWith("/cdn-cgi/challenge-platform/") || path.startsWith("/cdn-cgi/turnstile/")
+        }
+
+        fun isChallengeUrl(url: String?): Boolean {
+            if (url.isNullOrEmpty()) return false
+            if (url.contains("__cf_chl")) return true
+            return runCatching { isChallengeUrl(Uri.parse(url)) }.getOrDefault(false)
+        }
 
         private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp")
         private val FONT_EXTENSIONS = setOf("woff", "woff2", "ttf", "otf", "eot")

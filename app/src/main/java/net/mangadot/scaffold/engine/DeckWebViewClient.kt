@@ -64,8 +64,8 @@ class DeckWebViewClient(
             }
         }
 
-        // 2. Third-party requests
-        if (settings.blockThirdParty && !request.isForMainFrame && isThirdParty(uri)) {
+        // 2. Third-party requests (never block Cloudflare human-verification resources)
+        if (settings.blockThirdParty && !request.isForMainFrame && !AdBlockEngine.isChallengeUrl(uri) && isThirdParty(uri)) {
             return createEmptyResponse()
         }
 
@@ -104,16 +104,24 @@ class DeckWebViewClient(
             return true
         }
 
+        // Browser-internal schemes stay in WebView rather than being dispatched as external native apps
+        if (scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") {
+            return false
+        }
+
         // Handle non-http/https schemes and native deep-links (tg://, discord://, intent://, market://, etc.)
         if (scheme != "http" && scheme != "https" && scheme.isNotEmpty()) {
             ExternalLinks.openNative(context, uri, linkOwner())
             return true
         }
 
-        // Domain Sandboxing: out-of-scope URLs open in the in-app browser, over the app
-        if ((scheme == "http" || scheme == "https") && !staysInApp(uri)) {
+        // Domain Sandboxing: only top-level out-of-scope navigations open in the in-app browser.
+        // Subframe navigations (e.g. Cloudflare Turnstile or OAuth iframes) must stay inside their frame.
+        if (request.isForMainFrame && (scheme == "http" || scheme == "https") && !staysInApp(uri)) {
+            // Keep Cloudflare human-verification pages in the container so cf_clearance is set in place
+            if (AdBlockEngine.isChallengeUrl(uri)) return false
             // The site's own launch redirect moved it to a new domain: keep the app in the container
-            if (isInitialNavigation && request.isForMainFrame && request.isRedirect) {
+            if (isInitialNavigation && request.isRedirect) {
                 redirectedHost = normalizeHost(uri.host)
                 return false
             }

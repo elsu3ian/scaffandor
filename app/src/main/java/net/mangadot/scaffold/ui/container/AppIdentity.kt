@@ -53,6 +53,7 @@ class AppIdentity(
 
     fun upgradeIcon() {
         val app = current()?.takeIf { it.name.isNotEmpty() } ?: return
+        if (net.mangadot.scaffold.engine.AdBlockEngine.isChallengeUrl(web.url)) return
         if (iconLookups >= MAX_LOOKUPS) return
         iconLookups++
         // A newer page replaces the last lookup, which may have been on a security check that navigated away

@@ -134,6 +134,9 @@ class QuickBrowserActivity : CosmicActivity() {
                 return true
             }
             val scheme = request.url.scheme?.lowercase()
+            if (scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") {
+                return false
+            }
             if (scheme == "http" || scheme == "https") {
                 if (request.isForMainFrame) (view as? DeckWebView)?.beforeNavigation(request.url.toString())
                 return false

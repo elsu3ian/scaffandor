@@ -180,6 +180,9 @@ class InAppBrowserActivity : CosmicActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (adblock && adBlockEngine.stopsNavigation(view, request, pageHost)) return true
                 val scheme = request.url.scheme?.lowercase()
+                if (scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") {
+                    return false
+                }
                 if (scheme != "http" && scheme != "https") {
                     ExternalLinks.openNative(this@InAppBrowserActivity, request.url)
                     return true
