@@ -67,6 +67,10 @@ class DeckWebView @JvmOverloads constructor(
     @Volatile
     private var pageHost = ""
 
+    /** Safe to read from background threads (e.g. userscript @connect self checks). */
+    val currentPageHost: String
+        get() = pageHost
+
     /**
      * Call before a page of [url] loads: in desktop mode, a site answered with the mobile version gets
      * the phone's identity, everything else the desktop's. Returns whether the identity changed.

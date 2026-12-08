@@ -16,7 +16,9 @@ var __sfboot = function (cfg, main) {
   if (cfg.noframes && !isTop) return;
 
   var granted = function (name) {
-    return cfg.grants.indexOf(name) !== -1 || cfg.grants.indexOf(name.replace('GM_', 'GM.')) !== -1;
+    if (cfg.grants.indexOf(name) !== -1 || cfg.grants.indexOf(name.replace('GM_', 'GM.')) !== -1) return true;
+    if (name === 'GM_xmlhttpRequest' && cfg.grants.indexOf('GM.xmlHttpRequest') !== -1) return true;
+    return false;
   };
 
   var listeners = {};

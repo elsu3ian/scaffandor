@@ -49,6 +49,12 @@ class ScriptEngine(
         bridge.cookies = AppProfiles.cookies(webView.context, appId)
     }
 
+    fun detach() {
+        handlers.forEach { it.remove() }
+        handlers.clear()
+        bridge.detach()
+    }
+
     /** Replaces what is registered on [webView]. Call before loading a page. */
     @SuppressLint("JavascriptInterface")
     suspend fun register(webView: WebView, scripts: List<ScriptEntity>) {
@@ -69,8 +75,9 @@ class ScriptEngine(
                 val meta = UserscriptMeta.parse(script.code)
                 if (meta.includeRegexes().isEmpty()) return@mapNotNull null
                 val token = UUID.randomUUID().toString()
-                bridge.prepare(token, script, meta)
-                wrap(script, meta, token)
+                val callback = "__sf" + UUID.randomUUID().toString().replace("-", "")
+                bridge.prepare(token, callback, script, meta)
+                wrap(script, meta, token, callback)
             }
         }
 
@@ -113,10 +120,10 @@ class ScriptEngine(
         fallbackScripts.filter { it.isNotEmpty() }.forEach { webView.evaluateJavascript(it, null) }
     }
 
-    private fun wrap(script: ScriptEntity, meta: UserscriptMeta, token: String): String {
+    private fun wrap(script: ScriptEntity, meta: UserscriptMeta, token: String, callback: String): String {
         val config = JSONObject()
             .put("token", token)
-            .put("callback", "__sf" + UUID.randomUUID().toString().replace("-", ""))
+            .put("callback", callback)
             .put("includes", JSONArray(meta.includeRegexes()))
             .put("excludes", JSONArray(meta.excludeRegexes()))
             .put("grants", JSONArray(meta.grants))
