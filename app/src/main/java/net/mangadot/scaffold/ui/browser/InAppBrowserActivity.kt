@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -35,6 +36,7 @@ import net.mangadot.scaffold.engine.SharedWorkerShim
 import net.mangadot.scaffold.engine.WebDownloads
 import net.mangadot.scaffold.ui.container.AppTasks
 import net.mangadot.scaffold.ui.container.ElementPicker
+import net.mangadot.scaffold.ui.container.FileChooser
 import net.mangadot.scaffold.ui.container.ShieldMeter
 import net.mangadot.scaffold.ui.container.WebContainerActivity
 import net.mangadot.scaffold.ui.theme.CosmicActivity
@@ -123,6 +125,7 @@ class InAppBrowserActivity : CosmicActivity() {
     private lateinit var adBlockEngine: AdBlockEngine
     private lateinit var scriptEngine: ScriptEngine
     private lateinit var cookies: CookieManager
+    private val files = FileChooser(this)
     private var appId: String? = null
     private var appHost: String? = null
     private var adblock = true
@@ -228,6 +231,12 @@ class InAppBrowserActivity : CosmicActivity() {
             override fun onReceivedTitle(view: WebView, title: String?) {
                 binding.browserTvTitle.text = title
             }
+
+            override fun onShowFileChooser(
+                view: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean = files.choose(callback, params)
         }
         WebDownloads.listen(this, binding.browserWebview, cookies)
 

@@ -411,7 +411,8 @@ class DeckWebView @JvmOverloads constructor(
             // Caching & Storage
             cacheMode = WebSettings.LOAD_DEFAULT
             allowFileAccess = false
-            allowContentAccess = false
+            // Required so <input type="file"> uploads can read content:// URIs returned by Android's file picker
+            allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             
             // Multi-window & External Popups
