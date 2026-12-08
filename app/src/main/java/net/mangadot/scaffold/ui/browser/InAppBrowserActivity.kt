@@ -1,6 +1,7 @@
 package net.mangadot.scaffold.ui.browser
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -52,6 +53,7 @@ object ExternalLinks {
         val scheme = uri.scheme?.lowercase()
         if (scheme == "http" || scheme == "https") {
             context.startActivity(Intent(context, InAppBrowserActivity::class.java).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(InAppBrowserActivity.EXTRA_URL, uri.toString())
                 if (owner != null) {
                     putExtra(InAppBrowserActivity.EXTRA_APP_ID, owner.appId)
@@ -67,27 +69,41 @@ object ExternalLinks {
 
     /** tel:, mailto:, tg:, intent: and so on belong to the apps that handle them. */
     fun openNative(context: Context, uri: Uri, owner: LinkOwner? = null) {
-        val intent = if (uri.scheme.equals("intent", ignoreCase = true)) {
-            // A page chooses this intent, so it may only reach what a browser link could
-            Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                component = null
-                selector = null
+        val intent = try {
+            if (uri.scheme.equals("intent", ignoreCase = true)) {
+                // A page chooses this intent, so it may only reach what a browser link could
+                Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW, uri)
             }
-        } else {
-            Intent(Intent.ACTION_VIEW, uri)
+        } catch (e: Exception) {
+            Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show()
+            return
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             context.startActivity(intent)
         } catch (e: Exception) {
-            val fallback = intent.getStringExtra("browser_fallback_url")
-            if (fallback.isNullOrEmpty()) {
+            val fallback = safeFallbackUri(intent.getStringExtra("browser_fallback_url"))
+            if (fallback == null) {
                 Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show()
             } else {
-                open(context, Uri.parse(fallback), owner)
+                open(context, fallback, owner)
             }
         }
+    }
+
+    /** Only http(s) fallback URLs are allowed so crafted intent:// links cannot recurse or pivot schemes. */
+    internal fun safeFallbackUri(raw: String?): Uri? {
+        if (raw.isNullOrBlank()) return null
+        val parsed = Uri.parse(raw)
+        val scheme = parsed.scheme?.lowercase()
+        if ((scheme != "http" && scheme != "https") || parsed.host.isNullOrBlank()) return null
+        return parsed
     }
 
     /** Hands a page to the system browser, for the user's "Open in browser" button. */
