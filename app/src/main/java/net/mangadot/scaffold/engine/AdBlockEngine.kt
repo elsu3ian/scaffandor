@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.ui.browser.BrowserAddress
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -65,8 +66,13 @@ class AdBlockEngine private constructor(private val context: Context) {
             }
         }
         scope.launch {
-            loadLists(rebuild = false)
-            firstLoad.countDown()
+            try {
+                loadLists(rebuild = false)
+            } catch (e: Throwable) {
+                Log.e(TAG, "Initial shield load failed", e)
+            } finally {
+                firstLoad.countDown()
+            }
         }
     }
 
@@ -80,15 +86,18 @@ class AdBlockEngine private constructor(private val context: Context) {
         val files = FilterLists.files(context)
         val resources = FilterLists.resources(context).map { it.path }.toTypedArray()
         val mine = UserRules.load(context)
+        val stamp = cacheStamp(mine)
         val mineStamp = File(cacheDir, USER_RULES_STAMP)
-        val mineKept = runCatching { mineStamp.readText() }.getOrNull() == mine.hashCode().toString()
+        val mineKept = runCatching { mineStamp.readText() }.getOrNull() == stamp
         var count = if (!rebuild && mineKept && files.isNotEmpty()) AdblockNative.restore(cacheDir.path, resources) else -1
         if (count < 0) {
             val keep = cacheDir.path.takeIf { files.isNotEmpty() }
             val trackers = FilterLists.trackerFiles(context).map { it.path }.toTypedArray()
             val trusted = FilterLists.trustedFiles(context).map { it.path }.toTypedArray()
             count = AdblockNative.build(files.map { it.path }.toTypedArray(), trackers, trusted, BUILT_IN_RULES + "\n" + mine, resources, keep)
-            if (keep != null && count >= 0) runCatching { mineStamp.writeText(mine.hashCode().toString()) }
+            if (keep != null && count >= 0 && File(cacheDir, "count.txt").isFile) {
+                runCatching { mineStamp.writeText(stamp) }
+            }
         }
         ruleCount = count.coerceAtLeast(0)
         Log.i(TAG, "Loaded $ruleCount rules in ${SystemClock.elapsedRealtime() - started} ms")
@@ -314,6 +323,12 @@ class AdBlockEngine private constructor(private val context: Context) {
     }
 
     companion object {
+        private fun cacheStamp(userRules: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest("v2\n$BUILT_IN_RULES\n$userRules".toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
+        }
+
         private const val STATS_PREFS_NAME = "scraffold_shield_stats"
         private const val SETTINGS_PREFS_NAME = "scraffold_shield_settings"
         private const val KEY_GENERIC_STAND_INS = "generic_stand_ins"
