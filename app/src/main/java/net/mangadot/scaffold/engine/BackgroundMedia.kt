@@ -126,83 +126,28 @@ class BackgroundMedia private constructor(
         // Only media that can be heard counts, or every silent preview and video banner would raise a notification
         private val SCRIPT = """
             (function () {
+              var host = (location.hostname || '').toLowerCase();
+              var path = location.pathname || '';
+              if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com') ||
+                  path.indexOf('/cdn-cgi/challenge-platform/') === 0 || path.indexOf('/cdn-cgi/turnstile/') === 0) return;
+
               var port = window.$PORT;
               if (!port || port.__seen) return;
               try { Object.defineProperty(port, '__seen', { value: true }); } catch (e) {}
-              // Out of the page's sight; the reference kept here goes on working
-              try { delete window.$PORT; } catch (e) {}
-
-              // Anything put in place of the browser's own reads as the browser's own when a page prints
-              // it, as checks like Cloudflare's do: a page that finds rewritten browser code takes the
-              // visitor for a bot and asks again and again
-              var fakes = new WeakMap();
-              var printOf = Function.prototype.toString;
-              var print = ({ toString() { return fakes.has(this) ? fakes.get(this) : printOf.call(this); } }).toString;
-              function native(fn, name) {
-                fakes.set(fn, 'function ' + (name || fn.name) + '() { [native code] }');
-                return fn;
-              }
-              native(print, 'toString');
-              Object.defineProperty(Function.prototype, 'toString', { value: print, writable: true, configurable: true, enumerable: false });
-              function getter(holder, name) {
-                return native(Object.getOwnPropertyDescriptor(holder, name).get);
-              }
-
-              var shown = {
-                get hidden() { return false; },
-                get webkitHidden() { return false; },
-                get visibilityState() { return 'visible'; },
-                get webkitVisibilityState() { return 'visible'; }
-              };
-              Object.keys(shown).forEach(function (name) {
-                Object.defineProperty(Document.prototype, name, { get: getter(shown, name), set: undefined, configurable: true, enumerable: true });
-              });
-              ['visibilitychange', 'webkitvisibilitychange'].forEach(function (name) {
-                window.addEventListener(name, function (event) { event.stopImmediatePropagation(); }, true);
-              });
-              window.addEventListener('blur', function (event) {
-                if (event.target === window) event.stopImmediatePropagation();
-              }, true);
-
-              // Chrome gives every page a window.chrome; WebView doesn't, and its absence names the app
-              if (!window.chrome) {
-                var started = Date.now() / 1000;
-                var chrome = {
-                  app: {
-                    isInstalled: false,
-                    InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' },
-                    RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' },
-                    getDetails() { return null; },
-                    getIsInstalled() { return false; },
-                    installState(callback) { if (callback) setTimeout(function () { callback('not_installed'); }); },
-                    runningState() { return 'cannot_run'; }
-                  },
-                  csi() {
-                    var t = performance.timing;
-                    return { startE: t.navigationStart, onloadT: t.domContentLoadedEventEnd, pageT: performance.now(), tran: 15 };
-                  },
-                  loadTimes() {
-                    var t = performance.timing;
-                    return {
-                      requestTime: t.navigationStart / 1000, startLoadTime: t.navigationStart / 1000,
-                      commitLoadTime: t.responseStart / 1000, finishDocumentLoadTime: t.domContentLoadedEventEnd / 1000,
-                      finishLoadTime: t.loadEventEnd / 1000, firstPaintTime: started, firstPaintAfterLoadTime: 0,
-                      navigationType: 'Other', wasFetchedViaSpdy: true, wasNpnNegotiated: true, npnNegotiatedProtocol: 'h2',
-                      wasAlternateProtocolAvailable: false, connectionInfo: 'h2'
-                    };
-                  }
-                };
-                ['getDetails', 'getIsInstalled', 'installState', 'runningState'].forEach(function (name) { native(chrome.app[name]); });
-                native(chrome.csi);
-                native(chrome.loadTimes);
-                Object.defineProperty(window, 'chrome', { value: chrome, writable: true, configurable: false, enumerable: true });
-              }
 
               var id = Math.random().toString(36).slice(2);
               var live = new Set();
               var seen = new WeakSet();
               var reported = false;
               var last = null;
+
+              // Only suppress visibility/blur pauses while audible media is actively playing
+              ['visibilitychange', 'webkitvisibilitychange'].forEach(function (name) {
+                window.addEventListener(name, function (event) { if (reported) event.stopImmediatePropagation(); }, true);
+              });
+              window.addEventListener('blur', function (event) {
+                if (reported && event.target === window) event.stopImmediatePropagation();
+              }, true);
 
               // Sites tell a phone's media controls what's playing, and what its buttons do, through
               // navigator.mediaSession. WebView leaves it out, so sites stay quiet; this puts it in place
@@ -228,13 +173,8 @@ class BackgroundMedia private constructor(
                   get metadata() { return given; },
                   set metadata(value) { given = value || null; describeSoon(); }
                 };
-                ['setActionHandler', 'setPositionState', 'setMicrophoneActive', 'setCameraActive'].forEach(function (name) { native(session[name]); });
-                var access = Object.getOwnPropertyDescriptor(session, 'metadata');
-                native(access.get);
-                native(access.set);
-                var sessions = { get mediaSession() { return session; } };
                 Object.defineProperty(Navigator.prototype, 'mediaSession', {
-                  get: getter(sessions, 'mediaSession'), set: undefined, configurable: true, enumerable: true
+                  get: function () { return session; }, set: undefined, configurable: true, enumerable: true
                 });
                 if (!window.MediaMetadata) {
                   var MediaMetadata = function MediaMetadata(init) {
@@ -246,16 +186,15 @@ class BackgroundMedia private constructor(
                       return { src: String(a.src || ''), sizes: String(a.sizes || ''), type: String(a.type || '') };
                     });
                   };
-                  native(MediaMetadata);
                   Object.defineProperty(window, 'MediaMetadata', { value: MediaMetadata, writable: true, configurable: true, enumerable: false });
                 }
               } else {
                 var real = navigator.mediaSession;
                 var setHandler = real.setActionHandler.bind(real);
-                real.setActionHandler = native(({ setActionHandler(action, handler) {
+                real.setActionHandler = function setActionHandler(action, handler) {
                   keep(action, handler);
                   try { setHandler(action, handler); } catch (e) {}
-                } }).setActionHandler);
+                };
               }
               function act(action, extra) {
                 var handler = handlers[action];
@@ -341,10 +280,10 @@ class BackgroundMedia private constructor(
 
               // Media events don't bubble, and an element made in script may never join the page
               var play = HTMLMediaElement.prototype.play;
-              HTMLMediaElement.prototype.play = native(({ play() {
+              HTMLMediaElement.prototype.play = function play() {
                 watch(this);
                 return play.apply(this, arguments);
-              } }).play);
+              };
               document.addEventListener('play', function (event) {
                 if (event.target instanceof HTMLMediaElement) {
                   watch(event.target);
