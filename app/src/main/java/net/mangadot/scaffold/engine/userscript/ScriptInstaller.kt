@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.data.db.entity.ScriptEntity
 import net.mangadot.scaffold.data.repository.ScriptRepository
-import okhttp3.OkHttpClient
+import net.mangadot.scaffold.engine.HttpClients
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
@@ -22,7 +22,7 @@ object ScriptInstaller {
     // Stored values are JSON, which can't start with a control character
     private const val VALUE_IN_FILE = "\u0001scraffold-value-in-file"
 
-    private val client = OkHttpClient()
+    private const val MAX_DEPENDENCY_BYTES = 10L * 1024 * 1024
 
     sealed class UpdateResult {
         data class Updated(val version: String) : UpdateResult()
@@ -33,9 +33,9 @@ object ScriptInstaller {
     suspend fun fetchText(url: String): String = String(fetchBytes(url), Charsets.UTF_8)
 
     private suspend fun fetchBytes(url: String): ByteArray = withContext(Dispatchers.IO) {
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        HttpClients.shared.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")
-            response.body?.bytes() ?: ByteArray(0)
+            response.body?.let { HttpClients.readBoundedBytes(it, MAX_DEPENDENCY_BYTES) } ?: ByteArray(0)
         }
     }
 

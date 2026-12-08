@@ -7,6 +7,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 
 /**
@@ -110,7 +112,7 @@ object FilterLists {
     /** A list that fails keeps its last good copy. Returns how many lists arrived. */
     suspend fun update(context: Context): Int = withContext(Dispatchers.IO) {
         prefs(context).edit().putLong(KEY_ATTEMPTED, System.currentTimeMillis()).apply()
-        val client = OkHttpClient.Builder().callTimeout(90, TimeUnit.SECONDS).build()
+        val client = HttpClients.shared.newBuilder().callTimeout(90, TimeUnit.SECONDS).build()
         val arrived = (LISTS + RESOURCES).count { list ->
             try {
                 download(client, list, folder(context))
@@ -131,8 +133,7 @@ object FilterLists {
                 if (!response.isSuccessful || body == null) throw IOException("HTTP ${response.code}")
                 if (body.contentLength() > MAX_LIST_BYTES) throw IOException("Too large")
                 partial.outputStream().use { out ->
-                    val copied = body.byteStream().copyTo(out)
-                    if (copied > MAX_LIST_BYTES) throw IOException("Too large")
+                    copyBounded(body.byteStream(), out, MAX_LIST_BYTES)
                 }
             }
             // An error page served with a success code must not replace a good list
@@ -146,6 +147,20 @@ object FilterLists {
             if (!partial.renameTo(File(folder, list.fileName))) throw IOException("Couldn't save")
         } finally {
             partial.delete()
+        }
+    }
+
+    private fun copyBounded(input: InputStream, output: OutputStream, maxBytes: Long) {
+        val buffer = ByteArray(8192)
+        var total = 0L
+        input.use { stream ->
+            while (true) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) throw IOException("Too large")
+                output.write(buffer, 0, read)
+            }
         }
     }
 }
