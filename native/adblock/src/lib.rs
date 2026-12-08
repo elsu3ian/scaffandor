@@ -192,12 +192,35 @@ fn build_engines(lists: &[(String, bool)], tracker_lists: &[String], resources: 
 }
 
 fn save(engines: &Engines, count: usize, dir: &Path) -> std::io::Result<()> {
-    fs::create_dir_all(dir)?;
-    fs::write(dir.join(MAIN_FILE), engines.main.serialize())?;
-    fs::write(dir.join(POPUP_FILE), engines.popups.serialize())?;
-    fs::write(dir.join(TRACKER_FILE), engines.trackers.serialize())?;
-    fs::write(dir.join(REDIRECT_FILE), engines.redirects.serialize())?;
-    fs::write(dir.join(COUNT_FILE), count.to_string())
+    let parent = dir.parent().unwrap_or_else(|| Path::new("."));
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("shield");
+    let tmp = parent.join(format!("{name}.tmp"));
+    let old = parent.join(format!("{name}.old"));
+    let _ = fs::remove_dir_all(&tmp);
+    let _ = fs::remove_dir_all(&old);
+    let write_all = (|| -> std::io::Result<()> {
+        fs::create_dir_all(&tmp)?;
+        fs::write(tmp.join(MAIN_FILE), engines.main.serialize())?;
+        fs::write(tmp.join(POPUP_FILE), engines.popups.serialize())?;
+        fs::write(tmp.join(TRACKER_FILE), engines.trackers.serialize())?;
+        fs::write(tmp.join(REDIRECT_FILE), engines.redirects.serialize())?;
+        fs::write(tmp.join(COUNT_FILE), count.to_string())?;
+        if dir.exists() {
+            fs::rename(dir, &old)?;
+        }
+        if let Err(err) = fs::rename(&tmp, dir) {
+            if old.exists() {
+                let _ = fs::rename(&old, dir);
+            }
+            return Err(err);
+        }
+        let _ = fs::remove_dir_all(&old);
+        Ok(())
+    })();
+    if write_all.is_err() {
+        let _ = fs::remove_dir_all(&tmp);
+    }
+    write_all
 }
 
 fn restore(dir: &Path, resources: &[Resource]) -> Option<(Engines, usize)> {
@@ -228,12 +251,17 @@ fn string(env: &mut JNIEnv, value: &JString) -> Option<String> {
 
 fn strings(env: &mut JNIEnv, array: &JObjectArray) -> Vec<String> {
     let length = env.get_array_length(array).unwrap_or(0);
-    (0..length)
-        .filter_map(|i| {
-            let item = env.get_object_array_element(array, i).ok()?;
-            string(env, &JString::from(item))
-        })
-        .collect()
+    let mut out = Vec::with_capacity(length.max(0) as usize);
+    for i in 0..length {
+        if let Ok(item) = env.get_object_array_element(array, i) {
+            let jstr = JString::from(item);
+            if let Some(text) = string(env, &jstr) {
+                out.push(text);
+            }
+            let _ = env.delete_local_ref(jstr);
+        }
+    }
+    out
 }
 
 fn new_string(env: &mut JNIEnv, value: &str) -> jstring {
@@ -273,7 +301,11 @@ pub extern "system" fn Java_net_mangadot_scaffold_engine_AdblockNative_build(
         let resources = read_resources(&resource_paths);
         let (engines, count) = build_engines(&lists, &tracker_lists, &resources);
         if let Some(dir) = cache_dir {
-            let _ = save(&engines, count, Path::new(&dir));
+            let path = Path::new(&dir);
+            if save(&engines, count, path).is_err() {
+                // Remove stale count marker so restore() never loads an outdated cache after a failed save
+                let _ = fs::remove_file(path.join(COUNT_FILE));
+            }
         }
         install(engines);
         count as jint
@@ -519,12 +551,23 @@ mod tests {
     #[test]
     fn survives_a_round_trip_through_the_cache() {
         let dir = std::env::temp_dir().join("scraffold_adblock_test");
+        let _ = fs::remove_dir_all(&dir);
         let (engines, count) = build_engines(&[("||ads.example^".to_string(), false)], &[], &[]);
         save(&engines, count, &dir).unwrap();
         let (restored, restored_count) = restore(&dir, &[]).unwrap();
         assert_eq!(restored_count, 1);
         let request = Request::new("https://ads.example/x.png", "https://site.example/", "image", "get").unwrap();
         assert!(restored.main.check_network_request(&request).should_block());
+
+        // Second save atomically replaces the existing cache directory without leaving temp folders behind
+        let (updated, updated_count) =
+            build_engines(&[("||ads.example^\n||tracker.example^".to_string(), false)], &[], &[]);
+        save(&updated, updated_count, &dir).unwrap();
+        let (restored2, restored_count2) = restore(&dir, &[]).unwrap();
+        assert_eq!(restored_count2, 2);
+        let tracker = Request::new("https://tracker.example/t.js", "https://site.example/", "script", "get").unwrap();
+        assert!(restored2.main.check_network_request(&tracker).should_block());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 
