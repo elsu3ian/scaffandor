@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
+import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.engine.ManifestInstall
 import net.mangadot.scaffold.ui.browser.QuickBrowserActivity
 import net.mangadot.scaffold.ui.shelf.MainActivity
@@ -60,6 +61,10 @@ object AppTasks {
     fun open(activity: Activity, app: WebAppEntity) = open(activity, app.id, app.url, app.name)
 
     fun open(activity: Activity, appId: String, url: String, name: String) {
+        if (CustomTabLauncher.usesCustomTab(activity, appId)) {
+            CustomTabLauncher.open(activity, url)
+            return
+        }
         val running = find(activity, appId)
         if (running != null) {
             running.moveToFront()
@@ -75,6 +80,7 @@ object AppTasks {
     fun close(context: Context, appId: String) {
         restart(context, appId)
         ManifestInstall.clear(context, appId)
+        CustomTabLauncher.forgetApp(context, appId)
     }
 
     /** Closes its open page, and it opens next time at its start page. */

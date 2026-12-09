@@ -23,6 +23,7 @@ import net.mangadot.scaffold.BuildConfig
 import net.mangadot.scaffold.R
 import net.mangadot.scaffold.data.backup.BackupManager
 import net.mangadot.scaffold.data.settings.GlobalWebSettingsStore
+import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.engine.DesktopFallback
 import net.mangadot.scaffold.engine.FilterLists
 import net.mangadot.scaffold.databinding.ActivitySettingsBinding
@@ -141,6 +142,7 @@ class SettingsActivity : CosmicActivity() {
     override fun onResume() {
         super.onResume()
         showAdblockState()
+        showCustomTabBrowser()
         binding.settingsTvUsageToday.text = "Today ${UsageStore.format(UsageStore.totalFor(this, LocalDate.now()))}"
         // Once per system version: whether the phone lets apps pick the rate at all
         HighRefresh.probe(this) {
@@ -215,6 +217,47 @@ class SettingsActivity : CosmicActivity() {
         binding.settingsSwitchAutoPurge.isChecked = prefs.getBoolean(KEY_AUTO_PURGE, true)
         showRefreshRate()
         showDesktopCheck()
+        showCustomTabBrowser()
+    }
+
+    private fun showCustomTabBrowser() {
+        val preferred = CustomTabLauncher.preferredBrowser(this)
+        val installed = CustomTabLauncher.isInstalled(this, preferred)
+        binding.settingsTvCustomTabBrowser.text = if (installed) preferred.label else "${preferred.label} (not installed)"
+        binding.settingsTvCustomTabBrowser.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
+        val apps = CustomTabLauncher.appCount(this)
+        val countNote = when (apps) {
+            0 -> "No apps set to open externally yet."
+            1 -> "1 app opens in this browser."
+            else -> "$apps apps open in this browser."
+        }
+        binding.settingsTvCustomTabNote.text = "Used when a site's Cloudflare WAF blocks WebView. $countNote"
+    }
+
+    private fun pickCustomTabBrowser() {
+        val browsers = CustomTabLauncher.Browser.entries
+        val current = CustomTabLauncher.preferredBrowser(this)
+        val labels = browsers.map { browser ->
+            val status = if (CustomTabLauncher.isInstalled(this, browser)) "" else " (not installed)"
+            "${browser.label}$status - ${browser.note}"
+        }.toTypedArray()
+        val apps = CustomTabLauncher.appCount(this)
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Browser for blocked sites")
+            .setSingleChoiceItems(labels, browsers.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+                CustomTabLauncher.setPreferredBrowser(this, browsers[which])
+                showCustomTabBrowser()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (apps > 0) {
+            builder.setNeutralButton("Reset $apps ${if (apps == 1) "app" else "apps"}") { _, _ ->
+                CustomTabLauncher.forgetAllApps(this)
+                showCustomTabBrowser()
+                Toast.makeText(this, "Those apps use Scraffold WebView again.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        builder.showCosmic()
     }
 
     private fun showDesktopCheck() {
@@ -395,6 +438,7 @@ class SettingsActivity : CosmicActivity() {
 
         binding.settingsRowRefreshRate.setOnClickListener { pickRefreshRate() }
         binding.settingsRowDesktopCheck.setOnClickListener { pickDesktopCheck() }
+        binding.settingsRowCustomTabBrowser.setOnClickListener { pickCustomTabBrowser() }
 
         binding.settingsSwitchAutoPurge.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(KEY_AUTO_PURGE, isChecked).apply()

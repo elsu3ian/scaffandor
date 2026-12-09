@@ -21,6 +21,8 @@ import net.mangadot.scaffold.data.settings.ownSettings
 import net.mangadot.scaffold.data.settings.withSettings
 import net.mangadot.scaffold.databinding.ActivityWebAppSettingsBinding
 import net.mangadot.scaffold.engine.AppProfiles
+import net.mangadot.scaffold.engine.CustomTabLauncher
+import net.mangadot.scaffold.ui.container.AppTasks
 import net.mangadot.scaffold.ui.theme.CosmicActivity
 import net.mangadot.scaffold.ui.theme.CosmicThemeStore
 import net.mangadot.scaffold.ui.theme.applyHeader
@@ -37,6 +39,7 @@ class WebAppSettingsActivity : CosmicActivity() {
     private val toggles = mutableMapOf<String, MaterialSwitch>()
     private val toggleRows = mutableListOf<View>()
     private var ownLogin: MaterialSwitch? = null
+    private var useCustomTab: MaterialSwitch? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +83,7 @@ class WebAppSettingsActivity : CosmicActivity() {
             show(GlobalWebSettingsStore.load(this))
         } else {
             if (AppProfiles.supported) addOwnLoginToggle(appId)
+            addCustomTabToggle(appId)
             lifecycleScope.launch {
                 val loaded = repository.getWebAppById(appId).firstOrNull()
                 if (loaded == null) {
@@ -138,6 +142,20 @@ class WebAppSettingsActivity : CosmicActivity() {
         group.addView(row, 0)
     }
 
+    private fun addCustomTabToggle(appId: String) {
+        val group = binding.appSettingsGroupCookies
+        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        val browser = CustomTabLauncher.preferredBrowser(this)
+        row.findViewById<TextView>(R.id.toggle_tv_title).text = "Open in ${browser.label}"
+        row.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
+            "Uses Chrome, Brave, or Edge instead of WebView for sites that block WebView (like Cloudflare WAF)."
+        useCustomTab = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
+            isChecked = CustomTabLauncher.usesCustomTab(this@WebAppSettingsActivity, appId)
+        }
+        val insertIndex = if (ownLogin != null) 1 else 0
+        group.addView(row, insertIndex)
+    }
+
     private fun updateEnabledState() {
         val editable = intent.getStringExtra(EXTRA_APP_ID) == null || binding.appSettingsSwitchOverride.isChecked
         toggleRows.forEach { it.alpha = if (editable) 1f else 0.45f }
@@ -187,6 +205,10 @@ class WebAppSettingsActivity : CosmicActivity() {
             return
         }
         ownLogin?.let { AppProfiles.setKeepsOwnLogin(this, existing.id, it.isChecked) }
+        useCustomTab?.let { switch ->
+            CustomTabLauncher.setUsesCustomTab(this, existing.id, switch.isChecked)
+            if (switch.isChecked) AppTasks.restart(this, existing.id)
+        }
         val label = binding.appSettingsEtLabel.text.toString().trim().ifEmpty { existing.name }
         val override = binding.appSettingsSwitchOverride.isChecked
         val updated = existing.copy(name = label, overrideGlobal = override).let {
