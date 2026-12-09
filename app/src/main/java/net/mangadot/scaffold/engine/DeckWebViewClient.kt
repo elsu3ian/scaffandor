@@ -43,7 +43,7 @@ class DeckWebViewClient(
     private var pageHost: String = ""
 
     @Volatile
-    private var cfBlockedUrl: String? = null
+    private var cfBlockedHost: String? = null
 
     fun updateWebApp(updated: WebAppEntity, webSettings: WebAppSettings) {
         this.webApp = updated
@@ -51,7 +51,7 @@ class DeckWebViewClient(
         this.pageHost = normalizeHost(Uri.parse(updated.url).host)
         this.redirectedHost = ""
         this.isInitialNavigation = true
-        this.cfBlockedUrl = null
+        this.cfBlockedHost = null
     }
 
     override fun shouldInterceptRequest(
@@ -153,9 +153,10 @@ class DeckWebViewClient(
 
     override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
         super.onPageStarted(view, url, favicon)
-        cfBlockedUrl = null
+        val startedHost = normalizeHost(Uri.parse(url).host)
+        if (cfBlockedHost != startedHost) cfBlockedHost = null
         (view as? DeckWebView)?.pageStarted(url)
-        pageHost = normalizeHost(Uri.parse(url).host)
+        pageHost = startedHost
         (view as? DeckWebView)?.shieldStats?.enter(pageHost)
     }
 
@@ -169,8 +170,16 @@ class DeckWebViewClient(
             val server = errorResponse.responseHeaders?.entries
                 ?.firstOrNull { it.key.equals("server", ignoreCase = true) }?.value.orEmpty()
             if (server.contains("cloudflare", ignoreCase = true)) {
-                cfBlockedUrl = request.url.toString()
+                cfBlockedHost = normalizeHost(request.url.host)
             }
+        }
+    }
+
+    fun checkCloudflareBlock(view: WebView, title: String?, url: String?) {
+        val blocked = cfBlockedHost ?: return
+        if (blocked == pageHost && title?.contains("Attention Required", ignoreCase = true) == true) {
+            cfBlockedHost = null
+            onCloudflareBlocked?.invoke(url ?: view.url.orEmpty())
         }
     }
 
@@ -181,9 +190,10 @@ class DeckWebViewClient(
         scriptEngine.onPageFinished(view)
 
         onPageFinishedCallback?.invoke(url)
-        if (cfBlockedUrl != null && view.title?.contains("Attention Required", ignoreCase = true) == true) {
-            cfBlockedUrl = null
-            onCloudflareBlocked?.invoke(url)
+        val title = view.title
+        checkCloudflareBlock(view, title, url)
+        if (cfBlockedHost != null && !title.isNullOrEmpty()) {
+            cfBlockedHost = null
         }
     }
 

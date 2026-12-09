@@ -199,6 +199,7 @@ class WebContainerActivity : CosmicActivity() {
                 }
             },
             onExternalLinkRequested = { uri -> openWindowLink(uri) },
+            onTitleReceived = { title -> webViewClient.checkCloudflareBlock(binding.deckWebview, title, binding.deckWebview.url) },
             onLocationRequested = { origin, callback -> permissions.requestLocation(origin, callback) },
             onFaviconReceived = { icon -> identity.storeFavicon(icon) },
             onMediaRequested = { request, allowed -> permissions.requestMedia(request, allowed) },
