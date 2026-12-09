@@ -9,10 +9,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -39,8 +46,11 @@ import net.mangadot.scaffold.engine.userscript.UserscriptMeta
 import net.mangadot.scaffold.ui.browser.ExternalLinks
 import net.mangadot.scaffold.ui.settings.SettingsActivity
 import net.mangadot.scaffold.ui.theme.CosmicActivity
+import net.mangadot.scaffold.ui.theme.CosmicAccent
 import net.mangadot.scaffold.ui.theme.CosmicTheme
 import net.mangadot.scaffold.ui.theme.CosmicThemeStore
+import net.mangadot.scaffold.ui.theme.dialogField
+import net.mangadot.scaffold.ui.theme.showCosmic
 import net.mangadot.scaffold.ui.userscript.UserscriptInstallPrompt
 
 class WebContainerActivity : CosmicActivity() {
@@ -78,6 +88,8 @@ class WebContainerActivity : CosmicActivity() {
     private var appliedTheme: CosmicTheme? = null
     private var appliedSettings: WebAppSettings? = null
     private var appliedScripts: List<Pair<String, Long>> = emptyList()
+    private var cfBlockDialog: AlertDialog? = null
+    private var cfBlockPromptedHost: String? = null
 
     companion object {
         const val EXTRA_NAVIGATE_URL = "extra_navigate_url"
@@ -170,7 +182,8 @@ class WebContainerActivity : CosmicActivity() {
                 Toast.makeText(this, "The page stopped working, reloading it", Toast.LENGTH_SHORT).show()
                 rendererGone = true
                 recreate()
-            }
+            },
+            onCloudflareBlocked = { url -> showCloudflareBlockedDialog(url) }
         )
 
         webChromeClient = DeckWebChromeClient(
@@ -422,6 +435,91 @@ class WebContainerActivity : CosmicActivity() {
         PageTools.showScriptMenu(this, binding.deckWebview.url.orEmpty(), scriptRepository, scriptEngine, userscriptsOn)
     }
 
+    private fun showCloudflareBlockedDialog(url: String) {
+        if (isFinishing || isDestroyed || cfBlockDialog?.isShowing == true) return
+        val host = Uri.parse(url).host?.lowercase().orEmpty()
+        if (host.isEmpty() || host == cfBlockPromptedHost) return
+        cfBlockPromptedHost = host
+
+        val browsers = CustomTabLauncher.Browser.entries
+        var selected = CustomTabLauncher.preferredBrowser(this)
+        val tint = ColorStateList.valueOf(CosmicAccent.color)
+        val density = resources.displayMetrics.density
+        val padSm = (8 * density).toInt()
+
+        val message = TextView(this).apply {
+            text = "$host blocked Android WebView using Cloudflare WAF. Open it in Chrome, Brave, or Microsoft Edge instead:"
+            setTextColor(ContextCompat.getColor(this@WebContainerActivity, R.color.text_secondary))
+            textSize = 13f
+            setPadding(0, 0, 0, padSm)
+        }
+
+        val radioGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            browsers.forEachIndexed { index, browser ->
+                val installed = CustomTabLauncher.isInstalled(this@WebContainerActivity, browser)
+                val radio = RadioButton(this@WebContainerActivity).apply {
+                    id = View.generateViewId()
+                    text = if (installed) "${browser.label} (${browser.note})" else "${browser.label} (not installed)"
+                    setTextColor(ContextCompat.getColor(this@WebContainerActivity, R.color.text_primary))
+                    buttonTintList = tint
+                    tag = browser
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                addView(radio)
+                if (browser == selected || (index == 0 && selected !in browsers)) {
+                    check(radio.id)
+                }
+            }
+            setOnCheckedChangeListener { group, checkedId ->
+                val chosen = group.findViewById<RadioButton>(checkedId)?.tag as? CustomTabLauncher.Browser
+                if (chosen != null) selected = chosen
+            }
+        }
+
+        val alwaysOpen = CheckBox(this).apply {
+            text = "Always open this app in this browser"
+            isChecked = true
+            setTextColor(ContextCompat.getColor(this@WebContainerActivity, R.color.text_primary))
+            buttonTintList = tint
+            setPadding(0, padSm, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(message)
+            addView(radioGroup)
+            if (currentApp != null) addView(alwaysOpen)
+        }
+
+        cfBlockDialog = AlertDialog.Builder(this)
+            .setTitle("Blocked by Cloudflare")
+            .setView(dialogField(container))
+            .setPositiveButton("Open Custom Tab") { _, _ ->
+                CustomTabLauncher.setPreferredBrowser(this, selected)
+                val remember = currentApp != null && alwaysOpen.isChecked
+                if (remember) {
+                    CustomTabLauncher.setUsesCustomTab(this, currentApp!!.id, true)
+                }
+                CustomTabLauncher.open(this, url, selected)
+                if (remember) finishAndRemoveTask()
+            }
+            .setNeutralButton("Open full browser") { _, _ ->
+                CustomTabLauncher.setPreferredBrowser(this, selected)
+                CustomTabLauncher.openInFullBrowser(this, url, selected)
+            }
+            .setNegativeButton("Stay", null)
+            .setOnDismissListener { cfBlockDialog = null }
+            .showCosmic()
+    }
+
     private fun loadAppData(appId: String, initialUrl: String) {
         lifecycleScope.launch {
             val app = webAppRepository.getWebAppById(appId).first() ?: WebAppEntity(id = appId, name = "", url = initialUrl)
@@ -554,6 +652,8 @@ class WebContainerActivity : CosmicActivity() {
     }
 
     override fun onDestroy() {
+        cfBlockDialog?.dismiss()
+        cfBlockDialog = null
         if (clearCacheOnExit) binding.deckWebview.clearCache(true)
         scriptEngine.detach()
         binding.deckWebview.destroy()

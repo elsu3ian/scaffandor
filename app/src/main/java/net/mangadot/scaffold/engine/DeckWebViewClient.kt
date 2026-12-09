@@ -27,7 +27,8 @@ class DeckWebViewClient(
     private var webApp: WebAppEntity,
     private val onPageFinishedCallback: ((url: String) -> Unit)? = null,
     private val onUserscriptLink: ((url: String) -> Unit)? = null,
-    private val onRendererGone: (() -> Unit)? = null
+    private val onRendererGone: (() -> Unit)? = null,
+    private val onCloudflareBlocked: ((url: String) -> Unit)? = null
 ) : WebViewClient() {
 
     // Hosts the app may navigate within, and whether its first page load is still resolving
@@ -41,12 +42,16 @@ class DeckWebViewClient(
     @Volatile
     private var pageHost: String = ""
 
+    @Volatile
+    private var cfBlockedUrl: String? = null
+
     fun updateWebApp(updated: WebAppEntity, webSettings: WebAppSettings) {
         this.webApp = updated
         this.settings = webSettings
         this.pageHost = normalizeHost(Uri.parse(updated.url).host)
         this.redirectedHost = ""
         this.isInitialNavigation = true
+        this.cfBlockedUrl = null
     }
 
     override fun shouldInterceptRequest(
@@ -148,9 +153,25 @@ class DeckWebViewClient(
 
     override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
         super.onPageStarted(view, url, favicon)
+        cfBlockedUrl = null
         (view as? DeckWebView)?.pageStarted(url)
         pageHost = normalizeHost(Uri.parse(url).host)
         (view as? DeckWebView)?.shieldStats?.enter(pageHost)
+    }
+
+    override fun onReceivedHttpError(
+        view: WebView,
+        request: WebResourceRequest,
+        errorResponse: WebResourceResponse
+    ) {
+        super.onReceivedHttpError(view, request, errorResponse)
+        if (request.isForMainFrame && errorResponse.statusCode == 403) {
+            val server = errorResponse.responseHeaders?.entries
+                ?.firstOrNull { it.key.equals("server", ignoreCase = true) }?.value.orEmpty()
+            if (server.contains("cloudflare", ignoreCase = true)) {
+                cfBlockedUrl = request.url.toString()
+            }
+        }
     }
 
     override fun onPageFinished(view: WebView, url: String) {
@@ -160,6 +181,10 @@ class DeckWebViewClient(
         scriptEngine.onPageFinished(view)
 
         onPageFinishedCallback?.invoke(url)
+        if (cfBlockedUrl != null && view.title?.contains("Attention Required", ignoreCase = true) == true) {
+            cfBlockedUrl = null
+            onCloudflareBlocked?.invoke(url)
+        }
     }
 
     /** Android kills the whole app when a page's renderer dies, unless it's handled here. */
