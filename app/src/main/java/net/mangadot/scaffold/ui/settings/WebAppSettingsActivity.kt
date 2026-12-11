@@ -404,7 +404,15 @@ class WebAppSettingsActivity : CosmicActivity() {
     }
 
     private fun finishSave(existing: WebAppEntity, normalizedUrl: String, urlChanged: Boolean) {
-        ownLogin?.let { AppProfiles.setKeepsOwnLogin(this, existing.id, it.isChecked) }
+        ownLogin?.let { switch ->
+            val wasOwn = AppProfiles.keepsOwnLogin(this, existing.id)
+            if (wasOwn && !switch.isChecked) {
+                AppTasks.restart(this, existing.id)
+                AppProfiles.delete(this, existing.id)
+            } else {
+                AppProfiles.setKeepsOwnLogin(this, existing.id, switch.isChecked)
+            }
+        }
         requireUnlock?.let { AppLock.setAppLocked(this, existing.id, it.isChecked) }
         forceDark?.let { AppStyling.setForceDark(this, existing.id, it.isChecked) }
         pendingCustomCss?.let { AppStyling.setCustomCss(this, existing.id, it) }

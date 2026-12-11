@@ -594,7 +594,8 @@ class SettingsActivity : CosmicActivity() {
         lifecycleScope.launch {
             val formatted = CacheManager.getFormattedCacheSize(this@SettingsActivity)
             val auto = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_AUTO_PURGE, true)
-            binding.settingsTvCacheSize.text = if (auto) "$formatted, cleared by itself at 500 MB" else "$formatted"
+            val limit = CacheManager.DEFAULT_AUTO_PURGE_LIMIT_MB
+            binding.settingsTvCacheSize.text = if (auto) "$formatted, cleared by itself at $limit MB" else "$formatted"
         }
     }
 

@@ -23,6 +23,13 @@ object AppProfiles {
     private const val KEY_OWN_LOGIN = "own_login"
     private const val INCOGNITO_PROFILE = "scraffold_incognito"
 
+    internal const val DEFAULT_HTTP_CACHE_QUOTA_BYTES = 150L * 1024L * 1024L
+    internal const val APP_HTTP_CACHE_QUOTA_BYTES = 64L * 1024L * 1024L
+    internal const val INCOGNITO_HTTP_CACHE_QUOTA_BYTES = 16L * 1024L * 1024L
+
+    @Volatile
+    private var defaultQuotaApplied = false
+
     /** Whether an app can keep a login of its own on this device. */
     val supported: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -35,7 +42,7 @@ object AppProfiles {
         return appId in prefs(context).getStringSet(KEY_OWN_LOGIN, emptySet()).orEmpty()
     }
 
-    /** Takes effect the next time the app opens. Turning it back on brings back the login it kept. */
+    /** Takes effect the next time the app opens. Turning it off removes the isolated profile to reclaim storage. */
     fun setKeepsOwnLogin(context: Context, appId: String, own: Boolean) {
         val apps = prefs(context).getStringSet(KEY_OWN_LOGIN, emptySet()).orEmpty()
         prefs(context).edit().putStringSet(KEY_OWN_LOGIN, if (own) apps + appId else apps - appId).apply()
@@ -59,10 +66,31 @@ object AppProfiles {
     /** Must run before the WebView loads anything or has a JavaScript interface added. */
     fun attach(webView: WebView, appId: String?) {
         (webView as? DeckWebView)?.appId = appId
-        val name = ownProfile(webView.context, appId) ?: return
+        val name = ownProfile(webView.context, appId)
+        if (name == null) {
+            applyDefaultHttpCacheQuota()
+            return
+        }
         val profile = ProfileStore.getInstance().getOrCreateProfile(name)
+        applyHttpCacheQuota(profile, APP_HTTP_CACHE_QUOTA_BYTES)
         WebViewCompat.setProfile(webView, name)
         ServiceWorkerBlocker.watch(webView.context, profile, appId)
+    }
+
+    private fun applyDefaultHttpCacheQuota() {
+        if (defaultQuotaApplied || !supported) return
+        defaultQuotaApplied = true
+        runCatching {
+            ProfileStore.getInstance().getProfile(androidx.webkit.Profile.DEFAULT_PROFILE_NAME)?.let {
+                applyHttpCacheQuota(it, DEFAULT_HTTP_CACHE_QUOTA_BYTES)
+            }
+        }
+    }
+
+    private fun applyHttpCacheQuota(profile: androidx.webkit.Profile, quotaBytes: Long) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.HTTP_CACHE_MANAGER)) {
+            runCatching { profile.httpCache.setQuotaBytes(quotaBytes) }
+        }
     }
 
     fun cookies(context: Context, appId: String?): CookieManager {
@@ -81,6 +109,7 @@ object AppProfiles {
         (webView as? DeckWebView)?.appId = null
         if (!supported) return CookieManager.getInstance()
         val profile = ProfileStore.getInstance().getOrCreateProfile(INCOGNITO_PROFILE)
+        applyHttpCacheQuota(profile, INCOGNITO_HTTP_CACHE_QUOTA_BYTES)
         WebViewCompat.setProfile(webView, INCOGNITO_PROFILE)
         ServiceWorkerBlocker.watch(webView.context, profile, null)
         return profile.cookieManager
@@ -126,5 +155,42 @@ object AppProfiles {
             }
         }
         prefs(context).edit().putStringSet(KEY_PENDING_DELETE, remaining.toSet()).apply()
+    }
+
+    /**
+     * Reconciles on-disk Chromium profiles against active isolated apps. Removes abandoned
+     * incognito profiles (after crashes or task swipes) and orphaned app_<id> profiles whose app
+     * was removed or switched back to shared logins.
+     */
+    fun reconcileProfiles(context: Context, validAppIds: Set<String>) {
+        val own = allOwnLogin(context)
+        val validOwn = own.intersect(validAppIds)
+        if (validOwn != own) {
+            prefs(context).edit().putStringSet(KEY_OWN_LOGIN, validOwn).apply()
+        }
+        if (!supported) return
+        deletePending(context)
+        val keepNames = validOwn.map(::profileName).toSet()
+        val store = runCatching { ProfileStore.getInstance() }.getOrNull() ?: return
+        val existing = runCatching { store.allProfileNames }.getOrNull().orEmpty()
+        val failed = mutableSetOf<String>()
+        for (name in existing) {
+            if (name == androidx.webkit.Profile.DEFAULT_PROFILE_NAME) continue
+            val isStaleIncognito = name == INCOGNITO_PROFILE && !WebLifecycle.hasLiveWebViews()
+            val isOrphanedApp = name.startsWith("app_") && name !in keepNames
+            if (isStaleIncognito || isOrphanedApp) {
+                runCatching {
+                    store.getProfile(name)?.let {
+                        it.cookieManager.removeAllCookies(null)
+                        it.webStorage.deleteAllData()
+                    }
+                    store.deleteProfile(name)
+                }.onFailure { failed += name }
+            }
+        }
+        if (failed.isNotEmpty()) {
+            val pending = prefs(context).getStringSet(KEY_PENDING_DELETE, emptySet()).orEmpty()
+            prefs(context).edit().putStringSet(KEY_PENDING_DELETE, pending + failed).apply()
+        }
     }
 }
