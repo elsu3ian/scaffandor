@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import net.mangadot.scaffold.R
@@ -154,11 +155,34 @@ class MainActivity : CosmicActivity() {
         if (savedInstanceState?.getBoolean(STATE_REOPEN_COSMIC) == true) {
             showCosmicThemeDialog()
         }
+        handleIncomingIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_SHOW_GUIDE, false)) showGuide()
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_SHOW_GUIDE, false)) {
+            showGuide()
+            return
+        }
+        val launchAppId = intent.getStringExtra(EXTRA_LAUNCH_APP_ID)
+            ?: intent.data?.takeIf { it.scheme == "scraffold" && it.host == "shortcut" }?.lastPathSegment
+        if (!launchAppId.isNullOrBlank()) {
+            intent.removeExtra(EXTRA_LAUNCH_APP_ID)
+            lifecycleScope.launch {
+                val app = repository.getWebAppById(launchAppId).firstOrNull()
+                if (app != null) {
+                    launchWebApp(app)
+                } else {
+                    Toast.makeText(this@MainActivity, "That app is no longer on your shelf", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -552,6 +576,8 @@ class MainActivity : CosmicActivity() {
     companion object {
         /** Plays the guide again, from Settings. */
         const val EXTRA_SHOW_GUIDE = "show_guide"
+        /** Launches a specific web app from a pinned home screen shortcut. */
+        const val EXTRA_LAUNCH_APP_ID = "extra_launch_app_id"
         private const val KEY_GUIDE_SEEN = "guide_seen"
         private const val STATE_REOPEN_COSMIC = "reopen_cosmic"
     }

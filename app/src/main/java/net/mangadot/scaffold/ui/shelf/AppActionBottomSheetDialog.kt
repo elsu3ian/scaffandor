@@ -1,6 +1,7 @@
 package net.mangadot.scaffold.ui.shelf
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -8,6 +9,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import net.mangadot.scaffold.ui.theme.CosmicBottomSheet
 import net.mangadot.scaffold.R
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
@@ -95,6 +99,11 @@ class AppActionBottomSheetDialog(
             })
         }
 
+        binding.sheetBtnPinShortcut.setOnClickListener {
+            pinHomeShortcut()
+            dismiss()
+        }
+
         // Action 3: Userscripts
         binding.sheetBtnUserscripts.setOnClickListener {
             dismiss()
@@ -133,6 +142,32 @@ class AppActionBottomSheetDialog(
             dismiss()
             onDelete(app)
         }
+    }
+
+    private fun pinHomeShortcut() {
+        val context = requireContext().applicationContext
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+            Toast.makeText(context, "Your launcher doesn't support pinned shortcuts", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val icon = app.iconUrl?.takeIf { it.isNotEmpty() }
+            ?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
+            ?.let { IconCompat.createWithBitmap(it) }
+            ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("scraffold://shortcut/${app.id}")
+            putExtra(MainActivity.EXTRA_LAUNCH_APP_ID, app.id)
+        }
+        val shortcut = ShortcutInfoCompat.Builder(context, "scraffold_app_${app.id}")
+            .setShortLabel(app.name.ifBlank { "Web App" })
+            .setLongLabel(app.name.ifBlank { app.url })
+            .setIcon(icon)
+            .setIntent(launchIntent)
+            .build()
+        ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+        Toast.makeText(context, "Shortcut requested for ${app.name}", Toast.LENGTH_SHORT).show()
     }
 
     /** A switch flipped here makes this app stop following the global defaults. */
