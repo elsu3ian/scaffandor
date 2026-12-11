@@ -37,7 +37,8 @@ class LargeValueTest {
 
     /** A new bridge reads from storage, as a fresh page load does. */
     private fun freshBridge(): GmBridge {
-        return GmBridge(context, repository, scope).also { it.prepare(TOKEN, script, UserscriptMeta()) }
+        val meta = UserscriptMeta(grants = listOf("GM_getValue", "GM_setValue", "GM_deleteValue", "GM_listValues"))
+        return GmBridge(context, repository, scope).also { it.prepare(TOKEN, CALLBACK, script, meta) }
     }
 
     private fun args(vararg values: String) = JSONArray(values.toList()).toString()
@@ -82,5 +83,6 @@ class LargeValueTest {
 
     private companion object {
         const val TOKEN = "test-token"
+        const val CALLBACK = "__sf_test_cb"
     }
 }
