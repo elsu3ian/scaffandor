@@ -117,6 +117,13 @@
             android:name=".ui.settings.SettingsActivity"
             android:exported="false" />
 
+        <!-- Biometric / Device-Credential Gatekeeper for external launches -->
+        <activity
+            android:name=".ui.settings.AppLockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
         <!-- Per-App and Global Web App Settings -->
         <activity
             android:name=".ui.settings.WebAppSettingsActivity"

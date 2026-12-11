@@ -56,6 +56,7 @@ class MainActivity : CosmicActivity() {
     private lateinit var adBlockEngine: AdBlockEngine
     private var allApps: List<WebAppEntity> = emptyList()
     private var selectedCategory: String? = null
+    private var pendingIncomingIntent: Intent? = null
     private var reopenCosmicDialog = false
     private var shelfShown = false
 
@@ -166,8 +167,24 @@ class MainActivity : CosmicActivity() {
         handleIncomingIntent(intent)
     }
 
+    override fun onAppUnlocked() {
+        val pending = pendingIncomingIntent ?: return
+        pendingIncomingIntent = null
+        handleIncomingIntent(pending)
+    }
+
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        if (net.mangadot.scaffold.engine.AppLock.requiresUnlock(this, null)) {
+            if (intent.action == Intent.ACTION_SEND ||
+                intent.getBooleanExtra(EXTRA_SHOW_GUIDE, false) ||
+                intent.hasExtra(EXTRA_LAUNCH_APP_ID) ||
+                intent.data?.scheme == "scraffold"
+            ) {
+                pendingIncomingIntent = Intent(intent)
+            }
+            return
+        }
         if (intent.getBooleanExtra(EXTRA_SHOW_GUIDE, false)) {
             showGuide()
             return

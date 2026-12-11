@@ -26,6 +26,7 @@ import net.mangadot.scaffold.data.settings.withSettings
 import net.mangadot.scaffold.databinding.ActivityWebAppSettingsBinding
 import net.mangadot.scaffold.engine.AppDomains
 import net.mangadot.scaffold.engine.AppIcons
+import net.mangadot.scaffold.engine.AppLock
 import net.mangadot.scaffold.engine.AppProfiles
 import net.mangadot.scaffold.engine.AppStyling
 import net.mangadot.scaffold.engine.CustomTabLauncher
@@ -49,6 +50,8 @@ class WebAppSettingsActivity : CosmicActivity() {
     private val toggleRows = mutableListOf<View>()
     private var ownLogin: MaterialSwitch? = null
     private var useCustomTab: MaterialSwitch? = null
+    private var requireUnlock: MaterialSwitch? = null
+    private var wasLockedInitially = false
     private var forceDark: MaterialSwitch? = null
     private var pendingCustomCss: String? = null
     private var customCssSubtitle: TextView? = null
@@ -117,6 +120,7 @@ class WebAppSettingsActivity : CosmicActivity() {
         } else {
             if (AppProfiles.supported) addOwnLoginToggle(appId)
             addCustomTabToggle(appId)
+            addLockAppToggle(appId)
             addAllowedDomainsRow(appId)
             if (AppStyling.forceDarkSupported) addForceDarkToggle(appId)
             addCustomCssRow(appId)
@@ -200,6 +204,33 @@ class WebAppSettingsActivity : CosmicActivity() {
         }
         val insertIndex = if (ownLogin != null) 1 else 0
         group.addView(row, insertIndex)
+    }
+
+    private fun addLockAppToggle(appId: String) {
+        val group = binding.appSettingsGroupSecurity
+        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        row.findViewById<TextView>(R.id.toggle_tv_title).text = "Require unlock"
+        row.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
+            "Ask for biometrics or device PIN when opening this app."
+        wasLockedInitially = AppLock.isAppLocked(this, appId)
+        var ignore = false
+        requireUnlock = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
+            isChecked = wasLockedInitially
+            setOnCheckedChangeListener { _, checked ->
+                if (ignore) return@setOnCheckedChangeListener
+                if (checked && !AppLock.canAuthenticate(this@WebAppSettingsActivity)) {
+                    ignore = true
+                    isChecked = false
+                    ignore = false
+                    Toast.makeText(
+                        this@WebAppSettingsActivity,
+                        "Set up a screen lock (PIN, pattern, or fingerprint) in Android Settings first.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+        group.addView(row, 0)
     }
 
     private fun addAllowedDomainsRow(appId: String) {
@@ -356,7 +387,25 @@ class WebAppSettingsActivity : CosmicActivity() {
         }
         val urlChanged = normalizedUrl != existing.url
 
+        val lockSwitch = requireUnlock
+        if (wasLockedInitially && lockSwitch != null && !lockSwitch.isChecked) {
+            AppLock.authenticateOnce(
+                activity = this,
+                title = "Remove lock from ${existing.name}",
+                subtitle = "Verify your identity before disabling app lock",
+                onSuccess = {
+                    wasLockedInitially = false
+                    finishSave(existing, normalizedUrl, urlChanged)
+                }
+            )
+            return
+        }
+        finishSave(existing, normalizedUrl, urlChanged)
+    }
+
+    private fun finishSave(existing: WebAppEntity, normalizedUrl: String, urlChanged: Boolean) {
         ownLogin?.let { AppProfiles.setKeepsOwnLogin(this, existing.id, it.isChecked) }
+        requireUnlock?.let { AppLock.setAppLocked(this, existing.id, it.isChecked) }
         forceDark?.let { AppStyling.setForceDark(this, existing.id, it.isChecked) }
         pendingCustomCss?.let { AppStyling.setCustomCss(this, existing.id, it) }
         pendingAllowedDomains?.let { AppDomains.save(this, existing.id, it) }

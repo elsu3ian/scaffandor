@@ -108,6 +108,8 @@ class WebContainerActivity : CosmicActivity() {
         const val EXTRA_APP_NAME = "extra_app_name"
     }
 
+    override fun lockAppId(): String? = AppTasks.appId(intent).takeIf { it.isNotEmpty() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 

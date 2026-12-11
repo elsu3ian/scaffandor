@@ -23,6 +23,7 @@ import net.mangadot.scaffold.BuildConfig
 import net.mangadot.scaffold.R
 import net.mangadot.scaffold.data.backup.BackupManager
 import net.mangadot.scaffold.data.settings.GlobalWebSettingsStore
+import net.mangadot.scaffold.engine.AppLock
 import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.engine.DesktopFallback
 import net.mangadot.scaffold.engine.FilterLists
@@ -142,6 +143,7 @@ class SettingsActivity : CosmicActivity() {
     override fun onResume() {
         super.onResume()
         showAdblockState()
+        showAppLockState()
         showCustomTabBrowser()
         binding.settingsTvUsageToday.text = "Today ${UsageStore.format(UsageStore.totalFor(this, LocalDate.now()))}"
         // Once per system version: whether the phone lets apps pick the rate at all
@@ -475,6 +477,10 @@ class SettingsActivity : CosmicActivity() {
             startActivity(Intent(this, UsageActivity::class.java))
         }
 
+        binding.settingsRowAppLock.setOnClickListener {
+            showAppLockDialog()
+        }
+
         // About Row
         binding.settingsRowAbout.setOnClickListener {
             startActivity(Intent(this, AboutActivity::class.java))
@@ -566,6 +572,131 @@ class SettingsActivity : CosmicActivity() {
         val on = GlobalWebSettingsStore.adblock(this)
         binding.settingsTvAdblockState.text = if (on) "On" else "Off"
         binding.settingsTvAdblockState.setTextColor(ContextCompat.getColor(this, if (on) R.color.accent_emerald else R.color.text_muted))
+    }
+
+    private fun showAppLockState() {
+        val global = AppLock.isGlobalEnabled(this)
+        val count = AppLock.lockedAppCount(this)
+        binding.settingsTvAppLockState.text = when {
+            global -> "On"
+            count == 1 -> "1 app"
+            count > 1 -> "$count apps"
+            else -> "Off"
+        }
+        binding.settingsTvAppLockState.setTextColor(
+            ContextCompat.getColor(this, if (global || count > 0) R.color.accent_emerald else R.color.text_muted)
+        )
+    }
+
+    private fun showAppLockDialog() {
+        val d = resources.displayMetrics.density
+        val pad = (12 * d).toInt()
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, 0, pad, 0)
+        }
+
+        fun addSwitchRow(title: String, subtitle: String, checked: Boolean, onToggle: (com.google.android.material.materialswitch.MaterialSwitch, Boolean) -> Unit) {
+            val row = layoutInflater.inflate(R.layout.item_settings_toggle, container, false)
+            row.findViewById<android.widget.TextView>(R.id.toggle_tv_title).text = title
+            row.findViewById<android.widget.TextView>(R.id.toggle_tv_subtitle).apply {
+                text = subtitle
+                visibility = View.VISIBLE
+            }
+            val sw = row.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.toggle_switch)
+            sw.isChecked = checked
+            sw.setOnCheckedChangeListener { _, isChecked -> onToggle(sw, isChecked) }
+            container.addView(row)
+        }
+
+        var ignoreGlobalChange = false
+        addSwitchRow(
+            "Lock Scraffold",
+            "Require biometrics or device PIN to open Scraffold and all web apps.",
+            AppLock.isGlobalEnabled(this)
+        ) { sw, checked ->
+            if (ignoreGlobalChange) return@addSwitchRow
+            if (checked) {
+                if (!AppLock.canAuthenticate(this)) {
+                    ignoreGlobalChange = true
+                    sw.isChecked = false
+                    ignoreGlobalChange = false
+                    Toast.makeText(this, "Set up a screen lock (PIN, pattern, or fingerprint) in Android Settings first.", Toast.LENGTH_LONG).show()
+                    return@addSwitchRow
+                }
+                AppLock.setGlobalEnabled(this, true)
+                AppLock.applyWindowPrivacy(this, null)
+                showAppLockState()
+            } else {
+                ignoreGlobalChange = true
+                sw.isChecked = true
+                ignoreGlobalChange = false
+                AppLock.authenticateOnce(
+                    this,
+                    title = "Turn off app lock",
+                    subtitle = "Verify your identity before disabling lock",
+                    onSuccess = {
+                        ignoreGlobalChange = true
+                        sw.isChecked = false
+                        ignoreGlobalChange = false
+                        AppLock.setGlobalEnabled(this, false)
+                        AppLock.applyWindowPrivacy(this, null)
+                        showAppLockState()
+                    }
+                )
+            }
+        }
+
+        addSwitchRow(
+            "Hide in Recents",
+            "Blank out locked screens in Recent apps and block screenshots.",
+            AppLock.hideInRecents(this)
+        ) { _, checked ->
+            AppLock.setHideInRecents(this, checked)
+            AppLock.applyWindowPrivacy(this, null)
+        }
+
+        val timeoutRow = layoutInflater.inflate(R.layout.item_settings_toggle, container, false)
+        timeoutRow.findViewById<View>(R.id.toggle_switch).visibility = View.GONE
+        timeoutRow.findViewById<android.widget.TextView>(R.id.toggle_tv_title).text = "Re-lock timeout"
+        val timeoutSub = timeoutRow.findViewById<android.widget.TextView>(R.id.toggle_tv_subtitle).apply {
+            text = AppLock.timeoutLabel(AppLock.timeoutMs(this@SettingsActivity))
+            visibility = View.VISIBLE
+        }
+        timeoutRow.setOnClickListener {
+            val labels = AppLock.TIMEOUT_OPTIONS.map { it.second }.toTypedArray()
+            val currentIdx = AppLock.TIMEOUT_OPTIONS.indexOfFirst { it.first == AppLock.timeoutMs(this) }.coerceAtLeast(0)
+            AlertDialog.Builder(this)
+                .setTitle("Re-lock after leaving")
+                .setSingleChoiceItems(labels, currentIdx) { dlg, which ->
+                    val chosen = AppLock.TIMEOUT_OPTIONS[which].first
+                    AppLock.setTimeoutMs(this, chosen)
+                    timeoutSub.text = AppLock.timeoutLabel(chosen)
+                    dlg.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .showCosmic()
+        }
+        container.addView(timeoutRow)
+
+        val lockedCount = AppLock.lockedAppCount(this)
+        val note = android.widget.TextView(this).apply {
+            text = when (lockedCount) {
+                0 -> "You can also lock individual apps from their Web App Settings."
+                1 -> "1 individual app also requires unlock."
+                else -> "$lockedCount individual apps also require unlock."
+            }
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.text_muted))
+            textSize = 11f
+            setPadding((4 * d).toInt(), (8 * d).toInt(), (4 * d).toInt(), 0)
+        }
+        container.addView(note)
+
+        AlertDialog.Builder(this)
+            .setTitle("App lock")
+            .setView(container)
+            .setPositiveButton("Done", null)
+            .showCosmic()
     }
 
     private fun updateCacheDisplay() {

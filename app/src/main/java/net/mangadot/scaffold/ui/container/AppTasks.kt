@@ -6,9 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
+import net.mangadot.scaffold.engine.AppLock
 import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.engine.ManifestInstall
 import net.mangadot.scaffold.ui.browser.QuickBrowserActivity
+import net.mangadot.scaffold.ui.settings.AppLockActivity
 import net.mangadot.scaffold.ui.shelf.MainActivity
 
 /**
@@ -68,7 +70,11 @@ object AppTasks {
 
     fun open(activity: Activity, appId: String, url: String, name: String) {
         if (CustomTabLauncher.usesCustomTab(activity, appId)) {
-            CustomTabLauncher.open(activity, url)
+            if (AppLock.requiresUnlock(activity, appId)) {
+                activity.startActivity(AppLockActivity.intentForCustomTab(activity, appId, url, name))
+            } else {
+                CustomTabLauncher.open(activity, url)
+            }
             return
         }
         openInWebView(activity, appId, url, name)
@@ -97,6 +103,7 @@ object AppTasks {
         net.mangadot.scaffold.engine.AppStyling.clear(context, appId)
         net.mangadot.scaffold.engine.AppDomains.clear(context, appId)
         net.mangadot.scaffold.ui.shelf.ShelfCategories.clear(context, appId)
+        AppLock.clearApp(context, appId)
     }
 
     /** Closes its open page, and it opens next time at its start page. */

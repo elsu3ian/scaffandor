@@ -25,6 +25,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.LayoutInflaterCompat
 import com.google.android.material.materialswitch.MaterialSwitch
 import net.mangadot.scaffold.R
+import net.mangadot.scaffold.engine.AppLock
 
 /**
  * Shows a dialog on the same surface as the theme's own windows: Cosmic glass while Cosmic styling
@@ -103,6 +104,15 @@ object CosmicAccent {
 /** Every screen extends this so everything it inflates, sheets and list rows included, follows the accent. */
 abstract class CosmicActivity : AppCompatActivity() {
 
+    /** Subclasses representing a single web app return its ID for per-app biometric lock. */
+    protected open fun lockAppId(): String? = null
+
+    /** Gatekeeper screens override this so they do not lock themselves recursively. */
+    protected open fun bypassAppLock(): Boolean = false
+
+    /** Called after biometric or device-credential unlock completes on this screen. */
+    protected open fun onAppUnlocked() {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         LayoutInflaterCompat.setFactory2(layoutInflater, object : LayoutInflater.Factory2 {
             override fun onCreateView(parent: View?, name: String, context: Context, attrs: AttributeSet): View? {
@@ -120,11 +130,36 @@ abstract class CosmicActivity : AppCompatActivity() {
             }
         })
         super.onCreate(savedInstanceState)
+        if (!bypassAppLock()) {
+            AppLock.applyWindowPrivacy(this, lockAppId())
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!bypassAppLock()) {
+            AppLock.onActivityStarted(lockAppId())
+        }
     }
 
     override fun onResume() {
         super.onResume()
         HighRefresh.apply(this)
+        if (!bypassAppLock()) {
+            AppLock.enforce(this, lockAppId()) { onAppUnlocked() }
+        }
+    }
+
+    override fun onStop() {
+        if (!bypassAppLock()) {
+            AppLock.onActivityStopped(this, lockAppId())
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        AppLock.onActivityDestroyed(this)
+        super.onDestroy()
     }
 
     // For the Adaptive refresh rate: fast at once on a touch, slow again once the screen has been still

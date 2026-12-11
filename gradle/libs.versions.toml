@@ -8,6 +8,7 @@ material = "1.12.0"
 constraintlayout = "2.1.4"
 webkit = "1.18.0"
 browser = "1.8.0"
+biometric = "1.1.0"
 swiperefreshlayout = "1.1.0"
 room = "2.6.1"
 lifecycle = "2.8.6"
@@ -25,6 +26,7 @@ material = { group = "com.google.android.material", name = "material", version.r
 androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
 androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-swiperefreshlayout = { group = "androidx.swiperefreshlayout", name = "swiperefreshlayout", version.ref = "swiperefreshlayout" }
 
 # Room SQLite
