@@ -10,6 +10,8 @@
     <!-- Audio and video carrying on after the app is left -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Local notifications bridged from active web apps (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Optional Hardware Permissions for WebApps (Two-tier opt-in) -->
     <uses-permission android:name="android.permission.CAMERA" />

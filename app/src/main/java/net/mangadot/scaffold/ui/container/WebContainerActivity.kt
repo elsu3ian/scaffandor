@@ -97,6 +97,7 @@ class WebContainerActivity : CosmicActivity() {
     private var customCssHandle: androidx.webkit.ScriptHandler? = null
     private var cfBlockDialog: AlertDialog? = null
     private var cfBlockPromptedHost: String? = null
+    private var webNotifications: WebNotifications? = null
     private lateinit var findInPage: FindInPageBar
 
     companion object {
@@ -139,6 +140,9 @@ class WebContainerActivity : CosmicActivity() {
         AppProfiles.attach(binding.deckWebview, appId)
         BackgroundMedia.attach(binding.deckWebview, intent.getStringExtra(EXTRA_APP_NAME).orEmpty(), AppTasks.intent(this, appId))
         binding.deckWebview.presentAsBrowser()
+        webNotifications = WebNotifications.attach(this, binding.deckWebview, appId) {
+            currentApp?.name ?: intent.getStringExtra(EXTRA_APP_NAME).orEmpty()
+        }
         cookies = AppProfiles.cookies(this, appId)
         pageZoom = PageZoom(binding.deckWebview)
         appLook = AppLook(this)
@@ -719,6 +723,8 @@ class WebContainerActivity : CosmicActivity() {
         cfBlockDialog = null
         customCssHandle?.remove()
         customCssHandle = null
+        webNotifications?.detach()
+        webNotifications = null
         if (clearCacheOnExit) binding.deckWebview.clearCache(true)
         scriptEngine.detach()
         binding.deckWebview.destroy()
