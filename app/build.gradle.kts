@@ -11,6 +11,19 @@ ksp {
 }
 
 /**
+ * The repository's main folder. A git worktree (a second checkout, as a separate work session uses)
+ * lives elsewhere and lacks the files Git ignores, like the built ad block engine; its .git is a file
+ * naming the main repository's .git folder.
+ */
+val mainCheckout: File = run {
+    val git = rootProject.file(".git")
+    if (!git.isFile) return@run rootProject.projectDir
+    val gitDir = git.readText().substringAfter("gitdir:").trim()
+    // <main>/.git/worktrees/<name>
+    File(gitDir).parentFile?.parentFile?.parentFile ?: rootProject.projectDir
+}
+
+/**
  * The permanent release key, so every release installs over the last. GitHub's builder passes it in
  * the environment; on the developer's machine it comes from a properties file kept outside this
  * repository. Without either, release builds use the debug key, so the code still builds anywhere.
@@ -26,7 +39,7 @@ val releaseKey: Map<String, String>? = run {
         )
     }
     val file = env["SCRAFFOLD_SIGNING_PROPERTIES"]?.let(::File)
-        ?: rootProject.file("../scraffold-signing/keystore.properties")
+        ?: File(mainCheckout, "../scraffold-signing/keystore.properties")
     if (!file.exists()) return@run null
     val props = Properties().apply { file.inputStream().use { load(it) } }
     props.stringPropertyNames().associateWith { props.getProperty(it) }
@@ -145,3 +158,54 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
 }
+
+/**
+ * The ad block engine is Rust, built into app/src/main/jniLibs, which Git ignores. A fresh checkout
+ * has none, and the APK would quietly come out without ad blocking, so before building: take the
+ * main checkout's copy where this is a worktree, or else build it with cargo-ndk. Without either the
+ * build stops, unless it's run with -Pscraffold.withoutAdblock=true.
+ */
+val adblockAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+val adblockEngine = tasks.register("adblockEngine") {
+    group = "build"
+    description = "Puts the ad block engine in app/src/main/jniLibs, building it if needed."
+    val jniLibs = file("src/main/jniLibs")
+    val sdk = android.sdkDirectory
+    doLast {
+        fun present(root: File) = adblockAbis.all { File(root, "$it/libscraffold_adblock.so").isFile }
+        if (present(jniLibs)) return@doLast
+
+        val mainLibs = File(mainCheckout, "app/src/main/jniLibs")
+        if (mainLibs.canonicalFile != jniLibs.canonicalFile && present(mainLibs)) {
+            mainLibs.copyRecursively(jniLibs, overwrite = true)
+            logger.lifecycle("Ad block engine copied from $mainLibs")
+            return@doLast
+        }
+
+        if (project.findProperty("scraffold.withoutAdblock") == "true") {
+            logger.warn("Building WITHOUT the ad block engine (-Pscraffold.withoutAdblock=true)")
+            return@doLast
+        }
+        val ndk = File(sdk, "ndk").listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
+            ?: throw GradleException("No NDK in $sdk/ndk to build the ad block engine. Install one with the SDK Manager.")
+        val command = listOf("cargo", "ndk") + adblockAbis.flatMap { listOf("-t", it) } +
+            listOf("-P", "26", "-o", jniLibs.absolutePath, "build", "--release")
+        logger.lifecycle("Building the ad block engine: ${command.joinToString(" ")}")
+        val process = try {
+            ProcessBuilder(command)
+                .directory(rootProject.file("native/adblock"))
+                .inheritIO()
+                .apply { environment()["ANDROID_NDK_HOME"] = ndk.absolutePath }
+                .start()
+        } catch (e: java.io.IOException) {
+            throw GradleException(
+                "The ad block engine isn't built and cargo isn't available to build it. Install Rust and " +
+                    "cargo-ndk (see the README), or build with -Pscraffold.withoutAdblock=true.", e
+            )
+        }
+        if (process.waitFor() != 0 || !present(jniLibs)) {
+            throw GradleException("Building the ad block engine failed; see the cargo output above.")
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(adblockEngine) }
