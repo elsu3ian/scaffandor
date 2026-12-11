@@ -32,7 +32,8 @@ class AppActionBottomSheetDialog(
     private val app: WebAppEntity,
     private val onLaunch: (WebAppEntity) -> Unit,
     private val onDelete: (WebAppEntity) -> Unit,
-    private val onUpdate: (WebAppEntity) -> Unit
+    private val onUpdate: (WebAppEntity) -> Unit,
+    private val onCategoryChanged: () -> Unit = {}
 ) : CosmicBottomSheet() {
 
     private var _binding: LayoutBottomSheetAppActionsBinding? = null
@@ -104,6 +105,9 @@ class AppActionBottomSheetDialog(
             dismiss()
         }
 
+        binding.sheetTvCategory.text = ShelfCategories.categoryOf(requireContext(), app.id) ?: "None"
+        binding.sheetBtnCategory.setOnClickListener { showCategoryPicker() }
+
         // Action 3: Userscripts
         binding.sheetBtnUserscripts.setOnClickListener {
             dismiss()
@@ -142,6 +146,51 @@ class AppActionBottomSheetDialog(
             dismiss()
             onDelete(app)
         }
+    }
+
+    private fun showCategoryPicker() {
+        val ctx = requireContext()
+        val existing = (ShelfCategories.allCategories(ctx) + ShelfCategories.SUGGESTIONS).distinct()
+        val options = (listOf("None") + existing + "New category...").toTypedArray()
+        AlertDialog.Builder(ctx)
+            .setTitle("Category for ${app.name}")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        ShelfCategories.setCategory(ctx, app.id, null)
+                        binding.sheetTvCategory.text = "None"
+                        onCategoryChanged()
+                    }
+                    options.lastIndex -> {
+                        val input = android.widget.EditText(ctx).apply {
+                            hint = "e.g. Social, Media, Work"
+                            isSingleLine = true
+                            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_primary))
+                            setHintTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_muted))
+                        }
+                        AlertDialog.Builder(ctx)
+                            .setTitle("New category")
+                            .setView(net.mangadot.scaffold.ui.theme.dialogField(input))
+                            .setPositiveButton("Save") { _, _ ->
+                                val name = input.text.toString().trim()
+                                if (name.isNotEmpty()) {
+                                    ShelfCategories.setCategory(ctx, app.id, name)
+                                    binding.sheetTvCategory.text = name
+                                    onCategoryChanged()
+                                }
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .showCosmic()
+                    }
+                    else -> {
+                        val chosen = options[which]
+                        ShelfCategories.setCategory(ctx, app.id, chosen)
+                        binding.sheetTvCategory.text = chosen
+                        onCategoryChanged()
+                    }
+                }
+            }
+            .showCosmic()
     }
 
     private fun pinHomeShortcut() {

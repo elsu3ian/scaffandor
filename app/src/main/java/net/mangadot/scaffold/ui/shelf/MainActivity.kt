@@ -55,6 +55,7 @@ class MainActivity : CosmicActivity() {
     private val iconAttempts = mutableSetOf<String>()
     private lateinit var adBlockEngine: AdBlockEngine
     private var allApps: List<WebAppEntity> = emptyList()
+    private var selectedCategory: String? = null
     private var reopenCosmicDialog = false
     private var shelfShown = false
 
@@ -389,6 +390,7 @@ class MainActivity : CosmicActivity() {
         lifecycleScope.launch {
             repository.allWebApps.collectLatest { apps ->
                 allApps = apps
+                rebuildCategoryChips()
                 filterApps(binding.etSearch.text.toString())
                 apps.filter { it.iconUrl == null && iconAttempts.add(it.id) }.forEach(::fetchIcon)
                 if (!shelfShown) {
@@ -513,19 +515,59 @@ class MainActivity : CosmicActivity() {
 
     private fun sortedApps() = sort.applyTo(allApps, sort.isDescending(this))
 
+    private fun rebuildCategoryChips() {
+        val categories = ShelfCategories.allCategories(this, allApps.map { it.id }.toSet())
+        if (selectedCategory != null && selectedCategory !in categories) selectedCategory = null
+        if (categories.isEmpty()) {
+            binding.shelfCategoryScroll.visibility = View.GONE
+            return
+        }
+        binding.shelfCategoryScroll.visibility = View.VISIBLE
+        val container = binding.shelfCategoryChips
+        container.removeAllViews()
+        val labels = listOf<String?>(null) + categories
+        val padH = dpToPx(10)
+        val padV = dpToPx(5)
+        val gap = dpToPx(6)
+        labels.forEachIndexed { idx, cat ->
+            val active = selectedCategory == cat
+            val chip = TextView(this).apply {
+                text = cat ?: "All"
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(this@MainActivity, if (active) R.color.text_primary else R.color.text_muted))
+                setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                background = if (active) CosmicAccent.tabIndicator(this@MainActivity) else ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_tab_inactive)
+                setPadding(padH, padV, padH, padV)
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { if (idx > 0) marginStart = gap }
+                setOnClickListener {
+                    selectedCategory = cat
+                    rebuildCategoryChips()
+                    filterApps(binding.etSearch.text.toString())
+                }
+            }
+            container.addView(chip)
+        }
+    }
+
     private fun filterApps(query: String) {
         val q = query.trim().lowercase()
         val sorted = sortedApps()
+        val byCategory = selectedCategory?.let { cat ->
+            sorted.filter { ShelfCategories.categoryOf(this, it.id) == cat }
+        } ?: sorted
         val filtered = if (q.isEmpty()) {
-            sorted
+            byCategory
         } else {
-            sorted.filter {
+            byCategory.filter {
                 it.name.lowercase().contains(q) || it.url.lowercase().contains(q)
             }
         }
 
         // Moving apps around in a filtered list would have no clear meaning
-        adapter.dragEnabled = sort == ShelfSort.CUSTOM && q.isEmpty() && !demoShown
+        adapter.dragEnabled = sort == ShelfSort.CUSTOM && q.isEmpty() && selectedCategory == null && !demoShown
         val shown = if (demoShown && filtered.isEmpty()) listOf(AppAdapter.DEMO_APP) else filtered
         adapter.submitList(shown)
 
@@ -582,6 +624,10 @@ class MainActivity : CosmicActivity() {
             },
             onUpdate = { updated ->
                 lifecycleScope.launch { repository.updateWebApp(updated) }
+            },
+            onCategoryChanged = {
+                rebuildCategoryChips()
+                filterApps(binding.etSearch.text.toString())
             }
         )
         sheet.show(supportFragmentManager, AppActionBottomSheetDialog.TAG)
