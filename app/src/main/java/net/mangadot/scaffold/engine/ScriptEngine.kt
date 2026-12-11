@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.mangadot.scaffold.BuildConfig
 import net.mangadot.scaffold.data.db.entity.ScriptEntity
 import net.mangadot.scaffold.data.repository.ScriptRepository
 import net.mangadot.scaffold.engine.userscript.GmBridge
@@ -131,13 +132,15 @@ class ScriptEngine(
             .put("runAt", meta.runAt)
             .put("info", JSONObject()
                 .put("scriptHandler", "Scraffold")
-                .put("version", "1.0")
+                .put("version", BuildConfig.VERSION_NAME)
+                .put("scriptMetaStr", meta.headerBlock)
                 .put("script", JSONObject()
                     .put("name", meta.name.ifEmpty { script.name })
                     .put("namespace", meta.namespace)
                     .put("version", meta.version)
                     .put("description", meta.description)
                     .put("author", meta.author)
+                    .put("header", meta.headerBlock)
                     .put("matches", JSONArray(meta.matches))
                     .put("includes", JSONArray(meta.includes))
                     .put("excludes", JSONArray(meta.excludes))
@@ -162,6 +165,7 @@ ${scriptBody(script)}
         const val SYNTAX_CHECK_MS = 3000L
         val GM_NAMES = listOf(
             "unsafeWindow", "GM", "GM_info", "GM_getValue", "GM_setValue", "GM_deleteValue", "GM_listValues",
+            "GM_getValues", "GM_setValues", "GM_deleteValues",
             "GM_addValueChangeListener", "GM_removeValueChangeListener", "GM_addStyle", "GM_addElement", "GM_log",
             "GM_getResourceText", "GM_getResourceURL", "GM_openInTab", "GM_setClipboard", "GM_notification",
             "GM_download", "GM_registerMenuCommand", "GM_unregisterMenuCommand", "GM_xmlhttpRequest"

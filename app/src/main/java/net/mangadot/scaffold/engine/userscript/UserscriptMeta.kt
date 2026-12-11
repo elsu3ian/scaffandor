@@ -21,7 +21,8 @@ data class UserscriptMeta(
     val connects: List<String> = emptyList(),
     val noframes: Boolean = false,
     val updateUrl: String? = null,
-    val downloadUrl: String? = null
+    val downloadUrl: String? = null,
+    val headerBlock: String = ""
 ) {
 
     /** Regexes a URL must hit. An empty list means the script targets nothing. */
@@ -41,7 +42,8 @@ data class UserscriptMeta(
         private val LINE = Regex("""^\s*//\s*@(\S+)(?:\s+(.*?))?\s*$""")
 
         fun parse(code: String): UserscriptMeta {
-            val block = BLOCK.find(code)?.groupValues?.get(1) ?: return UserscriptMeta()
+            val match = BLOCK.find(code) ?: return UserscriptMeta()
+            val block = match.groupValues[1]
             val values = mutableListOf<Pair<String, String>>()
             block.lineSequence().forEach { line ->
                 LINE.find(line)?.let { values += it.groupValues[1] to it.groupValues[2] }
@@ -69,7 +71,8 @@ data class UserscriptMeta(
                 connects = all("connect"),
                 noframes = values.any { it.first == "noframes" },
                 updateUrl = first("updateURL"),
-                downloadUrl = first("downloadURL")
+                downloadUrl = first("downloadURL"),
+                headerBlock = match.value
             )
         }
 
