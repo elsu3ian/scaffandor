@@ -48,7 +48,13 @@ object AppTasks {
         return Intent(context, QuickBrowserActivity::class.java).setData(Uri.parse(BROWSER_TASK))
     }
 
-    fun openBrowser(activity: Activity) {
+    fun openBrowser(activity: Activity, url: String? = null) {
+        if (!url.isNullOrBlank()) {
+            activity.startActivity(browserIntent(activity).apply {
+                putExtra(QuickBrowserActivity.EXTRA_OPEN_URL, url)
+            })
+            return
+        }
         val running = findByUri(activity, Uri.parse(BROWSER_TASK))
         if (running != null) {
             running.moveToFront()

@@ -44,6 +44,7 @@ import net.mangadot.scaffold.ui.theme.CosmicAccent
 import net.mangadot.scaffold.ui.theme.CosmicActivity
 import net.mangadot.scaffold.ui.theme.CosmicThemeStore
 import net.mangadot.scaffold.ui.theme.applyHeader
+import net.mangadot.scaffold.ui.theme.showCosmic
 
 class MainActivity : CosmicActivity() {
 
@@ -168,6 +169,23 @@ class MainActivity : CosmicActivity() {
         if (intent == null) return
         if (intent.getBooleanExtra(EXTRA_SHOW_GUIDE, false)) {
             showGuide()
+            return
+        }
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            val url = SHARED_URL_REGEX.find(shared)?.value
+            if (url == null) {
+                Toast.makeText(this, "No web link found in shared text", Toast.LENGTH_SHORT).show()
+                return
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Shared link")
+                .setMessage(url)
+                .setPositiveButton("Open in Quick Browser") { _, _ -> AppTasks.openBrowser(this, url) }
+                .setNeutralButton("Add to shelf") { _, _ -> showAddWebApp(url = url) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .showCosmic()
             return
         }
         val launchAppId = intent.getStringExtra(EXTRA_LAUNCH_APP_ID)
@@ -580,5 +598,6 @@ class MainActivity : CosmicActivity() {
         const val EXTRA_LAUNCH_APP_ID = "extra_launch_app_id"
         private const val KEY_GUIDE_SEEN = "guide_seen"
         private const val STATE_REOPEN_COSMIC = "reopen_cosmic"
+        private val SHARED_URL_REGEX = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
     }
 }

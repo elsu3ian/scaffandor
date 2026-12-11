@@ -222,6 +222,25 @@ class QuickBrowserActivity : CosmicActivity() {
 
         loadTabs()
         select(current, savedInstanceState?.getBundle(KEY_PAGE))
+        handleOpenUrlIntent(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenUrlIntent(intent)
+    }
+
+    private fun handleOpenUrlIntent(intent: android.content.Intent?) {
+        val url = intent?.getStringExtra(EXTRA_OPEN_URL)?.trim() ?: return
+        intent.removeExtra(EXTRA_OPEN_URL)
+        if (!isWebPage(url)) return
+        if (!atStart) {
+            val tab = newTab(url, null)
+            select(tab)
+        } else {
+            open(url)
+        }
     }
 
     private fun tabFor(view: WebView) = tabs.firstOrNull { it.web === view }
@@ -921,6 +940,7 @@ class QuickBrowserActivity : CosmicActivity() {
 
     companion object {
         const val BROWSER_ID = "browser"
+        const val EXTRA_OPEN_URL = "extra_open_url"
         private const val BLANK_PAGE = "about:blank"
         private const val HISTORY_SHOWN = 100
         private const val HISTORY_LIMIT = 2000
