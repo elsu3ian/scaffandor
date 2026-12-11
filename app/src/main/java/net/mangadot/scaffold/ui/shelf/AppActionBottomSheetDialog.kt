@@ -18,6 +18,8 @@ import net.mangadot.scaffold.databinding.LayoutBottomSheetAppActionsBinding
 import net.mangadot.scaffold.engine.AppData
 import net.mangadot.scaffold.engine.AppIcons
 import net.mangadot.scaffold.engine.AppProfiles
+import net.mangadot.scaffold.engine.CustomTabLauncher
+import net.mangadot.scaffold.ui.container.AppTasks
 import net.mangadot.scaffold.ui.theme.showCosmic
 import net.mangadot.scaffold.ui.settings.WebAppSettingsActivity
 import net.mangadot.scaffold.ui.userscript.UserscriptsActivity
@@ -67,6 +69,14 @@ class AppActionBottomSheetDialog(
         binding.sheetBtnLaunch.setOnClickListener {
             dismiss()
             onLaunch(app)
+        }
+
+        if (CustomTabLauncher.usesCustomTab(requireContext(), app.id)) {
+            binding.sheetBtnOpenWebview.visibility = View.VISIBLE
+            binding.sheetBtnOpenWebview.setOnClickListener {
+                dismiss()
+                activity?.let { AppTasks.openInWebView(it, app) }
+            }
         }
 
         // Action 2: Fullscreen Toggle

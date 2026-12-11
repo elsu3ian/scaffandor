@@ -53,6 +53,7 @@ import net.mangadot.scaffold.databinding.ActivityQuickBrowserBinding
 import net.mangadot.scaffold.engine.AdBlockEngine
 import net.mangadot.scaffold.engine.AppProfiles
 import net.mangadot.scaffold.engine.BackgroundMedia
+import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.engine.DeckWebView
 import net.mangadot.scaffold.engine.PageZoom
 import net.mangadot.scaffold.engine.ScriptEngine
@@ -733,8 +734,11 @@ class QuickBrowserActivity : CosmicActivity() {
             // A long page title makes a poor app name; left blank, the sheet names it after the site
             web.url?.let { showAddWebApp(web.title?.takeIf { it.length <= MAX_APP_NAME }.orEmpty(), it) }
         }
-        if (!atStart) actions += "Open in Chrome or default browser" to {
-            web.url?.let { ExternalLinks.openInBrowser(this, Uri.parse(it)) }
+        if (!atStart) {
+            val browser = CustomTabLauncher.preferredBrowser(this)
+            actions += "Open in ${browser.label}" to {
+                web.url?.let { CustomTabLauncher.open(this, it, browser) }
+            }
         }
         actions += "Clear logins and site data" to { confirmClearLogins() }
         AlertDialog.Builder(this)

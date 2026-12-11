@@ -16,6 +16,7 @@ import net.mangadot.scaffold.R
 import net.mangadot.scaffold.data.db.entity.ScriptEntity
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
 import net.mangadot.scaffold.engine.AppIcons
+import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.engine.userscript.UserscriptMeta
 
 class AppAdapter(
@@ -97,6 +98,11 @@ class AppAdapter(
         monogram?.visibility = View.GONE
     }
 
+    private fun domainLabel(context: android.content.Context, app: WebAppEntity): String {
+        val domain = cleanDomain(app.url)
+        return if (CustomTabLauncher.usesCustomTab(context, app.id)) "↗ $domain" else domain
+    }
+
     private fun cleanDomain(url: String): String {
         return Uri.parse(url).host ?: url.removePrefix("https://").removePrefix("http://").substringBefore('/')
     }
@@ -141,7 +147,7 @@ class AppAdapter(
 
         fun bind(app: WebAppEntity) {
             tvName.text = app.name
-            tvDomain.text = cleanDomain(app.url)
+            tvDomain.text = domainLabel(itemView.context, app)
             tvDomain.visibility = if (showDomains) View.VISIBLE else View.GONE
             tvMonogram.text = extractMonogram(app.name)
             AppIcons.bind(ivIcon, tvMonogram, app)
@@ -164,7 +170,7 @@ class AppAdapter(
 
         fun bind(app: WebAppEntity) {
             tvName.text = app.name
-            tvUrl.text = cleanDomain(app.url)
+            tvUrl.text = domainLabel(itemView.context, app)
             tvMonogram.text = extractMonogram(app.name)
             AppIcons.bind(ivIcon, tvMonogram, app)
 
@@ -192,7 +198,7 @@ class AppAdapter(
 
         fun bind(app: WebAppEntity) {
             tvName.text = app.name
-            tvUrl.text = cleanDomain(app.url)
+            tvUrl.text = domainLabel(itemView.context, app)
             tvMonogram.text = extractMonogram(app.name)
             AppIcons.bind(ivIcon, tvMonogram, app)
 

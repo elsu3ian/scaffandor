@@ -65,6 +65,13 @@ object AppTasks {
             CustomTabLauncher.open(activity, url)
             return
         }
+        openInWebView(activity, appId, url, name)
+    }
+
+    /** Opens the app in Scraffold's WebView even if it is pinned to Custom Tab mode. */
+    fun openInWebView(activity: Activity, app: WebAppEntity) = openInWebView(activity, app.id, app.url, app.name)
+
+    fun openInWebView(activity: Activity, appId: String, url: String, name: String) {
         val running = find(activity, appId)
         if (running != null) {
             running.moveToFront()

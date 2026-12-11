@@ -244,7 +244,8 @@ class WebContainerActivity : CosmicActivity() {
                 binding.btnBallScripts,
                 binding.btnBallTextSize,
                 binding.btnBallDesktop,
-                binding.btnBallCopyLink
+                binding.btnBallCopyLink,
+                binding.btnBallExternal
             ),
             onOpen = {
                 val currentDesktop = currentApp?.effectiveSettings(this)?.desktop == true
@@ -294,6 +295,19 @@ class WebContainerActivity : CosmicActivity() {
         binding.btnBallCopyLink.setOnClickListener {
             hideQuickMenu()
             copyCurrentLink()
+        }
+
+        binding.btnBallExternal.setOnClickListener {
+            hideQuickMenu()
+            val url = binding.deckWebview.url ?: currentApp?.url ?: return@setOnClickListener
+            CustomTabLauncher.open(this, url)
+        }
+
+        binding.btnBallExternal.setOnLongClickListener {
+            hideQuickMenu()
+            val url = binding.deckWebview.url ?: currentApp?.url ?: return@setOnLongClickListener true
+            CustomTabLauncher.openInFullBrowser(this, url)
+            true
         }
 
     }
