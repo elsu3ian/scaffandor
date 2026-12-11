@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
@@ -25,11 +26,14 @@ import net.mangadot.scaffold.data.settings.withSettings
 import net.mangadot.scaffold.databinding.ActivityWebAppSettingsBinding
 import net.mangadot.scaffold.engine.AppIcons
 import net.mangadot.scaffold.engine.AppProfiles
+import net.mangadot.scaffold.engine.AppStyling
 import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.ui.container.AppTasks
 import net.mangadot.scaffold.ui.theme.CosmicActivity
 import net.mangadot.scaffold.ui.theme.CosmicThemeStore
 import net.mangadot.scaffold.ui.theme.applyHeader
+import net.mangadot.scaffold.ui.theme.dialogField
+import net.mangadot.scaffold.ui.theme.showCosmic
 
 /**
  * One app's settings, or the global defaults when no app id is passed.
@@ -44,6 +48,9 @@ class WebAppSettingsActivity : CosmicActivity() {
     private val toggleRows = mutableListOf<View>()
     private var ownLogin: MaterialSwitch? = null
     private var useCustomTab: MaterialSwitch? = null
+    private var forceDark: MaterialSwitch? = null
+    private var pendingCustomCss: String? = null
+    private var customCssSubtitle: TextView? = null
     private var pickedIcon: Bitmap? = null
     private var resetIcon = false
 
@@ -108,6 +115,8 @@ class WebAppSettingsActivity : CosmicActivity() {
         } else {
             if (AppProfiles.supported) addOwnLoginToggle(appId)
             addCustomTabToggle(appId)
+            if (AppStyling.forceDarkSupported) addForceDarkToggle(appId)
+            addCustomCssRow(appId)
             binding.appSettingsBtnChangeIcon.setOnClickListener { pickIconLauncher.launch("image/*") }
             binding.appSettingsBtnResetIcon.setOnClickListener {
                 pickedIcon = null
@@ -190,6 +199,60 @@ class WebAppSettingsActivity : CosmicActivity() {
         group.addView(row, insertIndex)
     }
 
+    private fun addForceDarkToggle(appId: String) {
+        val group = binding.appSettingsGroupDisplay
+        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        row.findViewById<TextView>(R.id.toggle_tv_title).text = "Force dark mode"
+        row.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
+            "Darkens light-only websites automatically using Android WebView algorithmic darkening."
+        forceDark = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
+            isChecked = AppStyling.isForceDark(this@WebAppSettingsActivity, appId)
+        }
+        group.addView(row)
+    }
+
+    private fun addCustomCssRow(appId: String) {
+        val group = binding.appSettingsGroupDisplay
+        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        row.findViewById<View>(R.id.toggle_switch).visibility = View.GONE
+        row.findViewById<TextView>(R.id.toggle_tv_title).text = "Custom CSS"
+        val currentCss = AppStyling.customCss(this, appId)
+        pendingCustomCss = currentCss
+        val subtitle = row.findViewById<TextView>(R.id.toggle_tv_subtitle).apply {
+            text = if (currentCss.isBlank()) "None (tap to add CSS overrides)" else "${currentCss.lines().size} line(s) configured"
+            visibility = View.VISIBLE
+        }
+        customCssSubtitle = subtitle
+        row.setOnClickListener {
+            val editor = android.widget.EditText(this).apply {
+                setText(pendingCustomCss.orEmpty())
+                hint = "body { background: #000 !important; }"
+                typeface = android.graphics.Typeface.MONOSPACE
+                textSize = 12f
+                minLines = 5
+                maxLines = 12
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                setTextColor(androidx.core.content.ContextCompat.getColor(this@WebAppSettingsActivity, R.color.text_primary))
+                setHintTextColor(androidx.core.content.ContextCompat.getColor(this@WebAppSettingsActivity, R.color.text_muted))
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Custom CSS")
+                .setView(dialogField(editor))
+                .setPositiveButton("Apply") { _, _ ->
+                    val next = editor.text.toString().trim()
+                    pendingCustomCss = next
+                    subtitle.text = if (next.isEmpty()) "None (tap to add CSS overrides)" else "${next.lines().size} line(s) configured"
+                }
+                .setNeutralButton("Clear") { _, _ ->
+                    pendingCustomCss = ""
+                    subtitle.text = "None (tap to add CSS overrides)"
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .showCosmic()
+        }
+        group.addView(row)
+    }
+
     private fun updateEnabledState() {
         val editable = intent.getStringExtra(EXTRA_APP_ID) == null || binding.appSettingsSwitchOverride.isChecked
         toggleRows.forEach { it.alpha = if (editable) 1f else 0.45f }
@@ -247,6 +310,8 @@ class WebAppSettingsActivity : CosmicActivity() {
         val urlChanged = normalizedUrl != existing.url
 
         ownLogin?.let { AppProfiles.setKeepsOwnLogin(this, existing.id, it.isChecked) }
+        forceDark?.let { AppStyling.setForceDark(this, existing.id, it.isChecked) }
+        pendingCustomCss?.let { AppStyling.setCustomCss(this, existing.id, it) }
         useCustomTab?.let { switch ->
             CustomTabLauncher.setUsesCustomTab(this, existing.id, switch.isChecked)
             if (switch.isChecked) AppTasks.restart(this, existing.id)

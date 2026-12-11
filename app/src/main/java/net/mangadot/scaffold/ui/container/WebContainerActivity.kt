@@ -88,6 +88,9 @@ class WebContainerActivity : CosmicActivity() {
     private var appliedTheme: CosmicTheme? = null
     private var appliedSettings: WebAppSettings? = null
     private var appliedScripts: List<Pair<String, Long>> = emptyList()
+    private var appliedForceDark: Boolean = false
+    private var appliedCustomCss: String = ""
+    private var customCssHandle: androidx.webkit.ScriptHandler? = null
     private var cfBlockDialog: AlertDialog? = null
     private var cfBlockPromptedHost: String? = null
     private lateinit var findInPage: FindInPageBar
@@ -354,6 +357,8 @@ class WebContainerActivity : CosmicActivity() {
             if (app.effectiveSettings(this@WebContainerActivity) != appliedSettings ||
                 app.userscriptsEnabled != userscriptsOn ||
                 scripts.map { it.id to it.updatedAt } != appliedScripts ||
+                AppStyling.isForceDark(this@WebContainerActivity, app.id) != appliedForceDark ||
+                AppStyling.customCss(this@WebContainerActivity, app.id) != appliedCustomCss ||
                 theme.accent != appliedTheme?.accent
             ) {
                 recreate()
@@ -553,6 +558,9 @@ class WebContainerActivity : CosmicActivity() {
             val settings = app.effectiveSettings(this@WebContainerActivity)
             appliedSettings = settings
             binding.deckWebview.applySettings(settings, cookies)
+            appliedForceDark = AppStyling.isForceDark(this@WebContainerActivity, appId)
+            appliedCustomCss = AppStyling.customCss(this@WebContainerActivity, appId)
+            customCssHandle = AppStyling.applyTo(binding.deckWebview, appId, customCssHandle)
             binding.deckWebview.settings.textZoom =
                 PageTools.savedTextZoom(this@WebContainerActivity, appId)
             pageZoom.set(PageTools.savedPageZoom(this@WebContainerActivity, appId))
@@ -679,6 +687,8 @@ class WebContainerActivity : CosmicActivity() {
     override fun onDestroy() {
         cfBlockDialog?.dismiss()
         cfBlockDialog = null
+        customCssHandle?.remove()
+        customCssHandle = null
         if (clearCacheOnExit) binding.deckWebview.clearCache(true)
         scriptEngine.detach()
         binding.deckWebview.destroy()
