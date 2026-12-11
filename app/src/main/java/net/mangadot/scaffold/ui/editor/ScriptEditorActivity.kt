@@ -273,6 +273,35 @@ class ScriptEditorActivity : CosmicActivity() {
                         loadScriptData()
                         "Updated to v${result.version}"
                     }
+                    is ScriptInstaller.UpdateResult.NeedsApproval -> {
+                        val reasons = buildList {
+                            if (result.diff.addedGrants.isNotEmpty()) {
+                                add("New permissions (@grant): ${result.diff.addedGrants.joinToString(", ")}")
+                            }
+                            if (result.diff.widenedConnectToAll) {
+                                add("Network access widened to all sites (@connect *)")
+                            } else if (result.diff.addedConnects.isNotEmpty()) {
+                                add("New allowed hosts (@connect): ${result.diff.addedConnects.joinToString(", ")}")
+                            }
+                        }.joinToString("\n\n")
+                        AlertDialog.Builder(this@ScriptEditorActivity)
+                            .setTitle("Approve update to v${result.version}?")
+                            .setMessage("This update requests additional permissions:\n\n$reasons")
+                            .setPositiveButton("Approve & update") { _, _ ->
+                                lifecycleScope.launch {
+                                    try {
+                                        ScriptInstaller.save(this@ScriptEditorActivity, scriptRepository, result.code, current)
+                                        loadScriptData()
+                                        Toast.makeText(this@ScriptEditorActivity, "Updated to v${result.version}", Toast.LENGTH_LONG).show()
+                                    } catch (e: Exception) {
+                                        Toast.makeText(this@ScriptEditorActivity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                            .setNegativeButton("Skip", null)
+                            .showCosmic()
+                        return@launch
+                    }
                     ScriptInstaller.UpdateResult.UpToDate -> "Already up to date"
                     ScriptInstaller.UpdateResult.NoUpdateUrl -> "This script has no @updateURL, @downloadURL or install link"
                 }

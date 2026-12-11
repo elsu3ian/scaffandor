@@ -36,6 +36,7 @@ class UserscriptsActivity : CosmicActivity() {
     private lateinit var adapter: UserscriptAdapter
     private var filterDomain: String? = null
     private var allScripts: List<ScriptEntity> = emptyList()
+    private var autoCheckStarted = false
     private var exportTarget: ScriptEntity? = null
 
     private val pickScriptFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -142,6 +143,11 @@ class UserscriptsActivity : CosmicActivity() {
             scriptRepository.allScripts.collectLatest { scripts ->
                 allScripts = scripts
                 applyFilter()
+                if (!autoCheckStarted && scripts.isNotEmpty() && ScriptInstaller.isAutoCheckDue(this@UserscriptsActivity)) {
+                    autoCheckStarted = true
+                    ScriptInstaller.markAutoChecked(this@UserscriptsActivity)
+                    checkAllForUpdates(silent = true)
+                }
             }
         }
     }
@@ -208,6 +214,10 @@ class UserscriptsActivity : CosmicActivity() {
             val message = try {
                 when (val result = ScriptInstaller.checkForUpdate(this@UserscriptsActivity, scriptRepository, script)) {
                     is ScriptInstaller.UpdateResult.Updated -> "${script.name} updated to v${result.version}"
+                    is ScriptInstaller.UpdateResult.NeedsApproval -> {
+                        promptPermissionApproval(script, result)
+                        return@launch
+                    }
                     ScriptInstaller.UpdateResult.UpToDate -> "${script.name} is up to date"
                     ScriptInstaller.UpdateResult.NoUpdateUrl -> "${script.name} has no update link"
                 }
@@ -218,21 +228,74 @@ class UserscriptsActivity : CosmicActivity() {
         }
     }
 
-    private fun checkAllForUpdates() {
+    private fun checkAllForUpdates(silent: Boolean = false) {
         lifecycleScope.launch {
             var updated = 0
             var failed = 0
+            val pendingApprovals = mutableListOf<Pair<ScriptEntity, ScriptInstaller.UpdateResult.NeedsApproval>>()
             allScripts.forEach { script ->
                 try {
-                    val result = ScriptInstaller.checkForUpdate(this@UserscriptsActivity, scriptRepository, script)
-                    if (result is ScriptInstaller.UpdateResult.Updated) updated++
+                    when (val result = ScriptInstaller.checkForUpdate(this@UserscriptsActivity, scriptRepository, script)) {
+                        is ScriptInstaller.UpdateResult.Updated -> updated++
+                        is ScriptInstaller.UpdateResult.NeedsApproval -> pendingApprovals += script to result
+                        else -> {}
+                    }
                 } catch (e: Exception) {
                     failed++
                 }
             }
-            val summary = if (failed > 0) "$updated updated, $failed failed" else "$updated updated"
-            Toast.makeText(this@UserscriptsActivity, summary, Toast.LENGTH_LONG).show()
+            if (!silent || updated > 0) {
+                val parts = mutableListOf("$updated updated")
+                if (pendingApprovals.isNotEmpty()) parts += "${pendingApprovals.size} need approval"
+                if (!silent && failed > 0) parts += "$failed failed"
+                Toast.makeText(this@UserscriptsActivity, parts.joinToString(", "), Toast.LENGTH_LONG).show()
+            }
+            if (pendingApprovals.isNotEmpty()) {
+                promptPermissionApprovalQueue(ArrayDeque(pendingApprovals))
+            }
         }
+    }
+
+    private fun promptPermissionApprovalQueue(queue: ArrayDeque<Pair<ScriptEntity, ScriptInstaller.UpdateResult.NeedsApproval>>) {
+        val next = queue.removeFirstOrNull() ?: return
+        promptPermissionApproval(next.first, next.second) {
+            if (!isFinishing && !isDestroyed) promptPermissionApprovalQueue(queue)
+        }
+    }
+
+    private fun promptPermissionApproval(
+        script: ScriptEntity,
+        pending: ScriptInstaller.UpdateResult.NeedsApproval,
+        onFinished: () -> Unit = {}
+    ) {
+        val reasons = buildList {
+            if (pending.diff.addedGrants.isNotEmpty()) {
+                add("New permissions (@grant): ${pending.diff.addedGrants.joinToString(", ")}")
+            }
+            if (pending.diff.widenedConnectToAll) {
+                add("Network access widened to all sites (@connect *)")
+            } else if (pending.diff.addedConnects.isNotEmpty()) {
+                add("New allowed hosts (@connect): ${pending.diff.addedConnects.joinToString(", ")}")
+            }
+        }.joinToString("\n\n")
+
+        AlertDialog.Builder(this)
+            .setTitle("Approve update for ${script.name}?")
+            .setMessage("Version ${pending.version} requests additional permissions:\n\n$reasons")
+            .setPositiveButton("Approve & update") { _, _ ->
+                lifecycleScope.launch {
+                    try {
+                        ScriptInstaller.save(this@UserscriptsActivity, scriptRepository, pending.code, script)
+                        Toast.makeText(this@UserscriptsActivity, "${script.name} updated to v${pending.version}", Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(this@UserscriptsActivity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                    onFinished()
+                }
+            }
+            .setNegativeButton("Skip") { _, _ -> onFinished() }
+            .setOnCancelListener { onFinished() }
+            .showCosmic()
     }
 
     private fun showDeleteDialog(script: ScriptEntity) {

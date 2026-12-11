@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.data.db.entity.ScriptEntity
 import net.mangadot.scaffold.data.repository.ScriptRepository
 import net.mangadot.scaffold.engine.HttpClients
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
@@ -23,11 +24,64 @@ object ScriptInstaller {
     private const val VALUE_IN_FILE = "\u0001scraffold-value-in-file"
 
     private const val MAX_DEPENDENCY_BYTES = 10L * 1024 * 1024
+    private const val UPDATE_PREFS = "scraffold_script_updates"
+    private const val KEY_LAST_AUTO_CHECK = "last_auto_check"
+    private const val AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+
+    data class PermissionDiff(
+        val addedGrants: List<String>,
+        val addedConnects: List<String>,
+        val widenedConnectToAll: Boolean
+    ) {
+        val requiresApproval: Boolean
+            get() = addedGrants.isNotEmpty() || addedConnects.isNotEmpty() || widenedConnectToAll
+    }
 
     sealed class UpdateResult {
         data class Updated(val version: String) : UpdateResult()
+        data class NeedsApproval(val version: String, val code: String, val diff: PermissionDiff) : UpdateResult()
         object UpToDate : UpdateResult()
         object NoUpdateUrl : UpdateResult()
+    }
+
+    internal fun isSafeUpdateUrl(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.scheme == "https"
+    }
+
+    internal fun permissionDiff(current: UserscriptMeta, candidate: UserscriptMeta): PermissionDiff {
+        val oldGrants = current.grants.toSet()
+        val addedGrants = candidate.grants
+            .filter { it != "none" && it !in oldGrants }
+            .distinct()
+
+        val oldConnects = current.connects.map { it.lowercase() }.toSet()
+        val newConnects = candidate.connects.map { it.lowercase() }.toSet()
+        val hadRestriction = oldConnects.isNotEmpty() && "*" !in oldConnects
+        val widenedToAll = hadRestriction && (newConnects.isEmpty() || "*" in newConnects)
+        val addedConnects = if (widenedToAll) {
+            emptyList()
+        } else if (oldConnects.isEmpty() || "*" in oldConnects) {
+            emptyList()
+        } else {
+            candidate.connects.filter { it.lowercase() !in oldConnects }.distinct()
+        }
+        return PermissionDiff(addedGrants, addedConnects, widenedToAll)
+    }
+
+    fun isAutoCheckDue(context: Context): Boolean {
+        val last = context.applicationContext
+            .getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_AUTO_CHECK, 0L)
+        return System.currentTimeMillis() - last >= AUTO_CHECK_INTERVAL_MS
+    }
+
+    fun markAutoChecked(context: Context) {
+        context.applicationContext
+            .getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_AUTO_CHECK, System.currentTimeMillis())
+            .apply()
     }
 
     suspend fun fetchText(url: String): String = String(fetchBytes(url), Charsets.UTF_8)
@@ -132,14 +186,32 @@ object ScriptInstaller {
     private fun valueFile(context: Context, id: String, key: String) =
         File(scriptDir(context, id), VALUE_FILE_PREFIX + hash(key))
 
-    suspend fun checkForUpdate(context: Context, repository: ScriptRepository, script: ScriptEntity): UpdateResult {
+    suspend fun checkForUpdate(
+        context: Context,
+        repository: ScriptRepository,
+        script: ScriptEntity,
+        allowPermissionEscalation: Boolean = false
+    ): UpdateResult {
         val meta = UserscriptMeta.parse(script.code)
         val checkUrl = meta.updateUrl ?: meta.downloadUrl ?: script.sourceUrl ?: return UpdateResult.NoUpdateUrl
+        if (!isSafeUpdateUrl(checkUrl)) {
+            throw IOException("Update link must use HTTPS")
+        }
         val remote = UserscriptMeta.parse(fetchText(checkUrl))
         if (!UserscriptMeta.isNewerVersion(remote.version, meta.version)) return UpdateResult.UpToDate
-        val code = fetchText(remote.downloadUrl ?: meta.downloadUrl ?: script.sourceUrl ?: checkUrl)
+        val downloadTarget = remote.downloadUrl ?: meta.downloadUrl ?: script.sourceUrl ?: checkUrl
+        if (!isSafeUpdateUrl(downloadTarget)) {
+            throw IOException("Download link must use HTTPS")
+        }
+        val code = fetchText(downloadTarget)
+        val newMeta = UserscriptMeta.parse(code)
+        val diff = permissionDiff(meta, newMeta)
+        val version = newMeta.version.ifEmpty { remote.version }
+        if (diff.requiresApproval && !allowPermissionEscalation) {
+            return UpdateResult.NeedsApproval(version, code, diff)
+        }
         save(context, repository, code, script)
-        return UpdateResult.Updated(remote.version)
+        return UpdateResult.Updated(version)
     }
 
     private suspend fun downloadDependencies(context: Context, id: String, meta: UserscriptMeta) {
