@@ -95,6 +95,7 @@ object AppTasks {
         ManifestInstall.clear(context, appId)
         CustomTabLauncher.forgetApp(context, appId)
         net.mangadot.scaffold.engine.AppStyling.clear(context, appId)
+        net.mangadot.scaffold.engine.AppDomains.clear(context, appId)
     }
 
     /** Closes its open page, and it opens next time at its start page. */

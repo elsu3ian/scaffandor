@@ -24,6 +24,7 @@ import net.mangadot.scaffold.data.settings.WebAppSettings
 import net.mangadot.scaffold.data.settings.ownSettings
 import net.mangadot.scaffold.data.settings.withSettings
 import net.mangadot.scaffold.databinding.ActivityWebAppSettingsBinding
+import net.mangadot.scaffold.engine.AppDomains
 import net.mangadot.scaffold.engine.AppIcons
 import net.mangadot.scaffold.engine.AppProfiles
 import net.mangadot.scaffold.engine.AppStyling
@@ -51,6 +52,7 @@ class WebAppSettingsActivity : CosmicActivity() {
     private var forceDark: MaterialSwitch? = null
     private var pendingCustomCss: String? = null
     private var customCssSubtitle: TextView? = null
+    private var pendingAllowedDomains: String? = null
     private var pickedIcon: Bitmap? = null
     private var resetIcon = false
 
@@ -115,6 +117,7 @@ class WebAppSettingsActivity : CosmicActivity() {
         } else {
             if (AppProfiles.supported) addOwnLoginToggle(appId)
             addCustomTabToggle(appId)
+            addAllowedDomainsRow(appId)
             if (AppStyling.forceDarkSupported) addForceDarkToggle(appId)
             addCustomCssRow(appId)
             binding.appSettingsBtnChangeIcon.setOnClickListener { pickIconLauncher.launch("image/*") }
@@ -197,6 +200,50 @@ class WebAppSettingsActivity : CosmicActivity() {
         }
         val insertIndex = if (ownLogin != null) 1 else 0
         group.addView(row, insertIndex)
+    }
+
+    private fun addAllowedDomainsRow(appId: String) {
+        val group = binding.appSettingsGroupSecurity
+        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        row.findViewById<View>(R.id.toggle_switch).visibility = View.GONE
+        row.findViewById<TextView>(R.id.toggle_tv_title).text = "Allowed extra domains"
+        val current = AppDomains.rawText(this, appId)
+        pendingAllowedDomains = current
+        val subtitle = row.findViewById<TextView>(R.id.toggle_tv_subtitle).apply {
+            val count = AppDomains.parseRules(current).size
+            text = if (count == 0) "Stay in-app for extra SSO or companion hosts" else "$count extra host(s) stay inside this app"
+            visibility = View.VISIBLE
+        }
+        row.setOnClickListener {
+            val editor = android.widget.EditText(this).apply {
+                setText(pendingAllowedDomains.orEmpty())
+                hint = "login.example.com\n*.cdn.example.net"
+                typeface = android.graphics.Typeface.MONOSPACE
+                textSize = 12f
+                minLines = 4
+                maxLines = 10
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                setTextColor(androidx.core.content.ContextCompat.getColor(this@WebAppSettingsActivity, R.color.text_primary))
+                setHintTextColor(androidx.core.content.ContextCompat.getColor(this@WebAppSettingsActivity, R.color.text_muted))
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Allowed extra domains")
+                .setMessage("Hosts listed here (one per line) open inside this app instead of the in-app browser.")
+                .setView(dialogField(editor))
+                .setPositiveButton("Apply") { _, _ ->
+                    val next = editor.text.toString()
+                    pendingAllowedDomains = next
+                    val count = AppDomains.parseRules(next).size
+                    subtitle.text = if (count == 0) "Stay in-app for extra SSO or companion hosts" else "$count extra host(s) stay inside this app"
+                }
+                .setNeutralButton("Clear") { _, _ ->
+                    pendingAllowedDomains = ""
+                    subtitle.text = "Stay in-app for extra SSO or companion hosts"
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .showCosmic()
+        }
+        group.addView(row)
     }
 
     private fun addForceDarkToggle(appId: String) {
@@ -312,6 +359,7 @@ class WebAppSettingsActivity : CosmicActivity() {
         ownLogin?.let { AppProfiles.setKeepsOwnLogin(this, existing.id, it.isChecked) }
         forceDark?.let { AppStyling.setForceDark(this, existing.id, it.isChecked) }
         pendingCustomCss?.let { AppStyling.setCustomCss(this, existing.id, it) }
+        pendingAllowedDomains?.let { AppDomains.save(this, existing.id, it) }
         useCustomTab?.let { switch ->
             CustomTabLauncher.setUsesCustomTab(this, existing.id, switch.isChecked)
             if (switch.isChecked) AppTasks.restart(this, existing.id)

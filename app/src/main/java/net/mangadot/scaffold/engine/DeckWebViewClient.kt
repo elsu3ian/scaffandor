@@ -148,7 +148,8 @@ class DeckWebViewClient(
         val requestHost = normalizeHost(uri.host)
         if (appBaseHost.isEmpty() || requestHost.isEmpty()) return true
         return isSameSite(requestHost, appBaseHost) ||
-            (redirectedHost.isNotEmpty() && isSameSite(requestHost, redirectedHost))
+            (redirectedHost.isNotEmpty() && isSameSite(requestHost, redirectedHost)) ||
+            AppDomains.isAllowed(context, webApp.id, requestHost)
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
