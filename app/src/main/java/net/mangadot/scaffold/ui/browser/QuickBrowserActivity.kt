@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -941,6 +942,32 @@ class QuickBrowserActivity : CosmicActivity() {
         if (!rendererGone && !atStart) {
             current.web?.let { web -> outState.putBundle(KEY_PAGE, Bundle().also { web.saveState(it) }) }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.isCtrlPressed) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_R -> { if (!atStart) current.web?.reload(); return true }
+                    KeyEvent.KEYCODE_F -> { if (!atStart) findInPage.show(); return true }
+                    KeyEvent.KEYCODE_L -> {
+                        binding.browserEtAddress.requestFocus()
+                        binding.browserEtAddress.selectAll()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_T -> { openNewTab(); return true }
+                }
+            } else if (event.isAltPressed) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { goBack(); return true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { goForward(); return true }
+                }
+            } else if (event.keyCode == KeyEvent.KEYCODE_F5) {
+                if (!atStart) current.web?.reload()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onPause() {

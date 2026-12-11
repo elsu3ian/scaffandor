@@ -12,6 +12,7 @@ import net.mangadot.scaffold.data.settings.WebAppSettings
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -688,6 +689,26 @@ class WebContainerActivity : CosmicActivity() {
             if (findInPage.isShowing) findInPage.hide()
             binding.containerProgressBar.visibility = View.GONE
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.isCtrlPressed) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_R -> { binding.deckWebview.reload(); return true }
+                    KeyEvent.KEYCODE_F -> { findInPage.show(); return true }
+                }
+            } else if (event.isAltPressed) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { if (binding.deckWebview.canGoBack()) binding.deckWebview.goBack(); return true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { if (binding.deckWebview.canGoForward()) binding.deckWebview.goForward(); return true }
+                }
+            } else if (event.keyCode == KeyEvent.KEYCODE_F5) {
+                binding.deckWebview.reload()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onPause() {
