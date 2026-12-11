@@ -29,7 +29,8 @@ import kotlin.coroutines.resume
 /** Finds, stores and shows web app icons. WebAppEntity.iconUrl holds the stored file's path. */
 object AppIcons {
 
-    private const val MAX_ICON_PX = 512
+    private const val MAX_ICON_PX = 384
+    private const val WEBP_QUALITY = 88
     /** An icon at least this wide looks sharp on any shelf layout, so a bigger one isn't sought. */
     private const val SHARP_ICON_PX = 256
     private const val MEMORY_CACHE_BYTES = 24 * 1024 * 1024
@@ -39,9 +40,11 @@ object AppIcons {
     private const val MAX_IMAGE_BYTES = 4L * 1024 * 1024
     private const val MAX_CANDIDATES = 6
 
-    private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
-    private val memory = object : LruCache<String, Bitmap>(MEMORY_CACHE_BYTES) {
-        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    private val client by lazy { OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build() }
+    private val memory by lazy {
+        object : LruCache<String, Bitmap>(MEMORY_CACHE_BYTES) {
+            override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+        }
     }
     private val linkTag = Regex("""<link\b[^>]*>""", RegexOption.IGNORE_CASE)
 
@@ -176,14 +179,20 @@ object AppIcons {
     suspend fun save(context: Context, appId: String, bitmap: Bitmap, custom: Boolean = false): String = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "icons")
         dir.mkdirs()
-        val file = File(dir, "$appId-${bitmap.width}.png")
+        val file = File(dir, "$appId-${bitmap.width}.webp")
         val partial = File(dir, "$appId.tmp")
-        partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            @Suppress("DEPRECATION")
+            Bitmap.CompressFormat.WEBP
+        }
+        partial.outputStream().use { bitmap.compress(format, WEBP_QUALITY, it) }
         storedFiles(context, appId).forEach { old ->
             memory.remove(old.path)
             old.delete()
         }
-        partial.renameTo(file)
+        if (!partial.renameTo(file)) partial.delete()
         if (custom) customMarker(context, appId).createNewFile()
         file.path
     }
@@ -307,6 +316,10 @@ object AppIcons {
     fun saveEncoded(context: Context, appId: String, bytes: ByteArray): String {
         val file = file(context, appId)
         file.parentFile?.mkdirs()
+        storedFiles(context, appId).forEach { old ->
+            memory.remove(old.path)
+            old.delete()
+        }
         file.writeBytes(bytes)
         memory.remove(file.path)
         return file.path
@@ -320,9 +333,40 @@ object AppIcons {
         customMarker(context, appId).delete()
     }
 
+    /** Removes icon files whose web app no longer exists in the database. */
+    fun pruneOrphans(context: Context, validAppIds: Set<String>) {
+        pruneOrphansInDir(File(context.filesDir, "icons"), validAppIds)
+    }
+
+    internal fun pruneOrphansInDir(dir: File, validAppIds: Set<String>): Int {
+        if (!dir.isDirectory) return 0
+        var removed = 0
+        dir.listFiles()?.forEach { file ->
+            if (!file.isFile) return@forEach
+            val base = file.name.substringBeforeLast('.')
+            if (base in validAppIds) return@forEach
+            val suffix = base.substringAfterLast('-', "")
+            val appId = if (base.lastIndexOf('-') > 0 && suffix.length in 1..4 && suffix.all { it.isDigit() }) {
+                base.substringBeforeLast('-')
+            } else {
+                base
+            }
+            if (appId !in validAppIds) {
+                runCatching { memory.remove(file.path) }
+                if (file.delete()) removed++
+            }
+        }
+        return removed
+    }
+
     private fun storedFiles(context: Context, appId: String): List<File> {
         return File(context.filesDir, "icons").listFiles { file ->
-            file.name.endsWith(".png") && (file.name == "$appId.png" || file.name.startsWith("$appId-"))
+            val extOk = file.name.endsWith(".png") || file.name.endsWith(".webp")
+            extOk && (
+                file.name == "$appId.png" ||
+                    file.name == "$appId.webp" ||
+                    file.name.startsWith("$appId-")
+                )
         }?.toList().orEmpty()
     }
 

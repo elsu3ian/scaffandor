@@ -36,7 +36,30 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun browserHistoryDao(): BrowserHistoryDao
     abstract fun downloadDao(): DownloadDao
 
+    /**
+     * Flushes and truncates the SQLite WAL file and runs VACUUM when reclaimable freelist space
+     * exceeds [VACUUM_THRESHOLD_BYTES] (or when [forceVacuum] is requested after bulk deletes).
+     */
+    fun runMaintenance(forceVacuum: Boolean = false) {
+        runCatching {
+            val db = openHelper.writableDatabase
+            db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+            val reclaimableBytes = if (forceVacuum) {
+                VACUUM_THRESHOLD_BYTES
+            } else {
+                val pageSize = db.query("PRAGMA page_size").use { c -> if (c.moveToFirst()) c.getLong(0) else 4096L }
+                val freePages = db.query("PRAGMA freelist_count").use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+                pageSize * freePages
+            }
+            if (reclaimableBytes >= VACUUM_THRESHOLD_BYTES) {
+                db.execSQL("VACUUM")
+                db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+            }
+        }
+    }
+
     companion object {
+        private const val VACUUM_THRESHOLD_BYTES = 512L * 1024L
         /** Adds the Web App Settings columns and keeps the user's shelf. */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

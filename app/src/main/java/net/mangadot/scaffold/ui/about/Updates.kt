@@ -291,12 +291,34 @@ object Updates {
         return (parts[0] * 10000 + parts[1] * 100 + parts[2]) * 10 + final
     }
 
+    /** Deletes already-installed or stale update APKs left inside externalFilesDir/Download. */
+    fun cleanupOldApks(context: Context) {
+        val dir = context.applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return
+        val cutoff = System.currentTimeMillis() - STALE_APK_AGE_MS
+        dir.listFiles()?.forEach { file ->
+            if (!file.isFile) return@forEach
+            if (shouldDeleteUpdateApk(file.name, BuildConfig.VERSION_CODE) ||
+                (file.name.startsWith("Scraffold-v") && file.name.endsWith(".apk", ignoreCase = true) && file.lastModified() < cutoff)
+            ) {
+                file.delete()
+            }
+        }
+    }
+
+    internal fun shouldDeleteUpdateApk(fileName: String, currentVersionCode: Int): Boolean {
+        if (!fileName.startsWith("Scraffold-v") || !fileName.endsWith(".apk", ignoreCase = true)) return false
+        val version = fileName.removePrefix("Scraffold-v").dropLast(4)
+        val apkCode = versionCodeOf(version) ?: return true
+        return apkCode <= currentVersionCode
+    }
+
     private const val BRANCH = "main"
     private const val APK_TYPE = "application/vnd.android.package-archive"
     private const val PREFS = "updates"
     private const val KEY_LAST_CHECK = "last_check"
     private const val KEY_SKIPPED = "skipped_version_code"
     private const val CHECK_EVERY_MS = 12 * 60 * 60 * 1000L
+    private const val STALE_APK_AGE_MS = 7L * 24 * 60 * 60 * 1000L
     private const val NOTES_SHARE = 0.4f
     private const val CARD_MARGIN_DP = 20
     private val BOLD_NAME = Regex("""\*\*([^*]+)\*\*""")

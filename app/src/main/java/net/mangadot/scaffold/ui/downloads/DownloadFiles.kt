@@ -23,12 +23,17 @@ object DownloadFiles {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    const val HISTORY_LIMIT = 300
+
     /** Files a page is writing in this run of the app. One still marked as running otherwise was cut off. */
     val writing: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     fun record(context: Context, download: DownloadEntity) {
         val downloads = AppDatabase.getInstance(context).downloadDao()
-        scope.launch { downloads.insert(download) }
+        scope.launch {
+            downloads.insert(download)
+            downloads.keepRecent(HISTORY_LIMIT)
+        }
     }
 
     fun showPage(context: Context) {

@@ -30,4 +30,7 @@ interface DownloadDao {
 
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM downloads WHERE id NOT IN (SELECT id FROM downloads ORDER BY createdAt DESC LIMIT :keep)")
+    suspend fun keepRecent(keep: Int)
 }

@@ -117,8 +117,12 @@ class GmBridge(
                 "setValue" -> {
                     val key = args.getString(0)
                     val value = args.getString(1)
-                    entry.values[key] = value
-                    writes.launch { storageLock.withLock { ScriptInstaller.storeValue(appContext, repository, entry.script.id, key, value) } }
+                    if (value.toByteArray(Charsets.UTF_8).size > ScriptInstaller.MAX_VALUE_BYTES) {
+                        Log.w(TAG, "Rejected oversized GM_setValue for ${entry.script.name} ($key)")
+                    } else {
+                        entry.values[key] = value
+                        writes.launch { storageLock.withLock { ScriptInstaller.storeValue(appContext, repository, entry.script.id, key, value) } }
+                    }
                     null
                 }
                 "deleteValue" -> {
@@ -142,8 +146,12 @@ class GmBridge(
                     val pairs = mutableListOf<Pair<String, String>>()
                     map.keys().forEach { k ->
                         val v = map.getString(k)
-                        entry.values[k] = v
-                        pairs += k to v
+                        if (v.toByteArray(Charsets.UTF_8).size <= ScriptInstaller.MAX_VALUE_BYTES) {
+                            entry.values[k] = v
+                            pairs += k to v
+                        } else {
+                            Log.w(TAG, "Rejected oversized GM_setValues entry for ${entry.script.name} ($k)")
+                        }
                     }
                     writes.launch {
                         storageLock.withLock {

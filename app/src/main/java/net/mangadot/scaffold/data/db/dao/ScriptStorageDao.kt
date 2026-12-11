@@ -23,4 +23,7 @@ interface ScriptStorageDao {
 
     @Query("DELETE FROM script_storage WHERE scriptId = :scriptId")
     suspend fun clearScript(scriptId: String)
+
+    @Query("DELETE FROM script_storage WHERE scriptId NOT IN (SELECT id FROM userscripts)")
+    suspend fun deleteOrphans()
 }

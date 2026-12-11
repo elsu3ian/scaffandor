@@ -19,6 +19,8 @@ object ScriptInstaller {
     private const val MAX_SCRIPT_BYTES = 1_500_000
     // Stored as UTF-8, so this many characters always stays well under that limit
     private const val MAX_INLINE_VALUE_CHARS = 256 * 1024
+    internal const val MAX_VALUE_BYTES = 4 * 1024 * 1024
+    internal const val MAX_SCRIPT_STORAGE_BYTES = 16L * 1024 * 1024
     private const val VALUE_FILE_PREFIX = "value_"
     // Stored values are JSON, which can't start with a control character
     private const val VALUE_IN_FILE = "\u0001scraffold-value-in-file"
@@ -143,22 +145,34 @@ object ScriptInstaller {
         File(dir, name).writeBytes(bytes)
     }
 
-    /** Saves a GM value, keeping large ones in a file beside the script. */
-    suspend fun storeValue(context: Context, repository: ScriptRepository, id: String, key: String, value: String) {
+    /** Saves a GM value, keeping large ones in a file beside the script within per-script quotas. */
+    suspend fun storeValue(context: Context, repository: ScriptRepository, id: String, key: String, value: String): Boolean {
+        val valueBytes = value.toByteArray(Charsets.UTF_8).size
         val file = valueFile(context, id, key)
+        val otherBytes = withContext(Dispatchers.IO) {
+            valueFiles(context, id).filter { it.name != file.name }.sumOf { it.length() }
+        }
+        if (!fitsInValueQuota(valueBytes, otherBytes)) {
+            return false
+        }
         if (value.length > MAX_INLINE_VALUE_CHARS) {
             withContext(Dispatchers.IO) {
                 file.parentFile?.mkdirs()
                 // Replaced in one step, so a crash mid-write can't leave half a value
                 val partial = File(file.path + ".tmp")
                 partial.writeText(value)
-                partial.renameTo(file)
+                if (!partial.renameTo(file)) partial.delete()
             }
             repository.setStorageValue(id, key, VALUE_IN_FILE)
         } else {
             repository.setStorageValue(id, key, value)
             withContext(Dispatchers.IO) { file.delete() }
         }
+        return true
+    }
+
+    internal fun fitsInValueQuota(valueBytes: Int, otherStoredBytes: Long): Boolean {
+        return valueBytes <= MAX_VALUE_BYTES && (otherStoredBytes + valueBytes) <= MAX_SCRIPT_STORAGE_BYTES
     }
 
     /** What a stored row really holds, or null if its file has gone. */
@@ -216,18 +230,49 @@ object ScriptInstaller {
 
     private suspend fun downloadDependencies(context: Context, id: String, meta: UserscriptMeta) {
         val dir = scriptDir(context, id)
+        val expected = HashSet<String>()
         meta.requires.forEach { url ->
+            val name = "require_" + hash(url)
+            expected += name
             val bytes = fetchBytes(url)
             withContext(Dispatchers.IO) {
                 dir.mkdirs()
-                File(dir, "require_" + hash(url)).writeBytes(bytes)
+                File(dir, name).writeBytes(bytes)
             }
         }
-        meta.resources.forEach { (name, url) ->
+        meta.resources.forEach { (resName, url) ->
+            val name = "resource_" + hash(resName)
+            expected += name
             val bytes = fetchBytes(url)
             withContext(Dispatchers.IO) {
                 dir.mkdirs()
-                File(dir, "resource_" + hash(name)).writeBytes(bytes)
+                File(dir, name).writeBytes(bytes)
+            }
+        }
+        withContext(Dispatchers.IO) {
+            pruneStaleDeps(dir, expected)
+        }
+    }
+
+    /** Removes old require_* and resource_* files no longer referenced by the updated script. */
+    internal fun pruneStaleDeps(dir: File, expectedNames: Set<String>): Int {
+        if (!dir.isDirectory) return 0
+        var removed = 0
+        dir.listFiles()?.forEach { file ->
+            if ((file.name.startsWith("require_") || file.name.startsWith("resource_")) && file.name !in expectedNames) {
+                if (file.delete()) removed++
+            }
+        }
+        return removed
+    }
+
+    /** Removes orphaned userscripts/<id> folders whose script no longer exists in the database. */
+    fun pruneOrphans(context: Context, validScriptIds: Set<String>) {
+        val root = File(context.filesDir, "userscripts")
+        if (!root.isDirectory) return
+        root.listFiles()?.forEach { child ->
+            if (child.isDirectory && child.name !in validScriptIds) {
+                child.deleteRecursively()
             }
         }
     }

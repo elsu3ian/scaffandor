@@ -796,7 +796,14 @@ class QuickBrowserActivity : CosmicActivity() {
             .setTitle("Clear history?")
             .setMessage("This removes every page in your browser history.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Clear") { _, _ -> lifecycleScope.launch { history.clear() } }
+            .setPositiveButton("Clear") { _, _ ->
+                lifecycleScope.launch {
+                    history.clear()
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        AppDatabase.getInstance(this@QuickBrowserActivity).runMaintenance(forceVacuum = true)
+                    }
+                }
+            }
             .showCosmic()
     }
 

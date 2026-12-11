@@ -9,9 +9,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.data.db.AppDatabase
+import net.mangadot.scaffold.engine.AppIcons
 import net.mangadot.scaffold.engine.AppProfiles
 import net.mangadot.scaffold.engine.WebLifecycle
 import net.mangadot.scaffold.engine.cache.CacheManager
+import net.mangadot.scaffold.engine.userscript.ScriptInstaller
+import net.mangadot.scaffold.ui.about.Updates
+import net.mangadot.scaffold.ui.downloads.DownloadFiles
 import net.mangadot.scaffold.ui.settings.SettingsActivity
 
 class ScaffoldApplication : Application() {
@@ -36,7 +40,15 @@ class ScaffoldApplication : Application() {
             appScope.launch { CacheManager.checkOnBackgroundIfDue(this@ScaffoldApplication, enabled) }
         }
         appScope.launch {
-            val validAppIds = AppDatabase.getInstance(this@ScaffoldApplication).webAppDao().getAll().map { it.id }.toSet()
+            val db = AppDatabase.getInstance(this@ScaffoldApplication)
+            val validAppIds = db.webAppDao().getAll().map { it.id }.toSet()
+            val validScriptIds = db.scriptDao().getAll().map { it.id }.toSet()
+            db.scriptStorageDao().deleteOrphans()
+            db.downloadDao().keepRecent(DownloadFiles.HISTORY_LIMIT)
+            ScriptInstaller.pruneOrphans(this@ScaffoldApplication, validScriptIds)
+            AppIcons.pruneOrphans(this@ScaffoldApplication, validAppIds)
+            Updates.cleanupOldApks(this@ScaffoldApplication)
+            db.runMaintenance(forceVacuum = false)
             // ProfileStore requires the main thread
             withContext(Dispatchers.Main) {
                 AppProfiles.reconcileProfiles(this@ScaffoldApplication, validAppIds)
