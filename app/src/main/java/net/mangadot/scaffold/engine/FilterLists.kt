@@ -10,6 +10,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /**
  * uBlock Origin's default public lists, plus AdGuard's for mobile ads, and Brave's scriptlet
@@ -70,22 +72,55 @@ object FilterLists {
     private fun folder(context: Context) = File(context.filesDir, "filters").apply { mkdirs() }
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private fun storedFile(folder: File, fileName: String): File? {
+        val gz = File(folder, "$fileName.gz")
+        if (gz.isFile) return gz
+        val plain = File(folder, fileName)
+        return if (plain.isFile) plain else null
+    }
+
     fun files(context: Context): List<File> {
-        return LISTS.map { File(folder(context), it.fileName) }.filter { it.exists() }
+        val dir = folder(context)
+        return LISTS.mapNotNull { storedFile(dir, it.fileName) }
     }
 
     /** The downloaded lists that are about tracking rather than ads, for telling the two apart. */
     fun trackerFiles(context: Context): List<File> {
-        return LISTS.filter { it.trackers }.map { File(folder(context), it.fileName) }.filter { it.exists() }
+        val dir = folder(context)
+        return LISTS.filter { it.trackers }.mapNotNull { storedFile(dir, it.fileName) }
     }
 
     fun trustedFiles(context: Context): List<File> {
-        return LISTS.filter { it.trusted }.map { File(folder(context), it.fileName) }.filter { it.exists() }
+        val dir = folder(context)
+        return LISTS.filter { it.trusted }.mapNotNull { storedFile(dir, it.fileName) }
     }
 
     /** Brave's resources, then the imported scriptlets and redirect stand-ins when there are any. */
     fun resources(context: Context): List<File> {
-        return RESOURCE_FILES.map { File(folder(context), it) }.filter { it.exists() }
+        val dir = folder(context)
+        return RESOURCE_FILES.mapNotNull { storedFile(dir, it) }
+    }
+
+    /** Losslessly compresses legacy plain-text filter/resource files on disk to .gz copies. */
+    fun compressLegacyFiles(context: Context) {
+        val dir = folder(context)
+        val allNames = LISTS.map { it.fileName } + RESOURCE_FILES
+        for (name in allNames) {
+            val plain = File(dir, name)
+            if (!plain.isFile) continue
+            val gz = File(dir, "$name.gz")
+            if (gz.isFile) {
+                plain.delete()
+                continue
+            }
+            val partial = File(dir, "$name.gz.part")
+            try {
+                compressFileToGzip(plain, partial)
+                if (partial.renameTo(gz)) plain.delete() else partial.delete()
+            } catch (_: IOException) {
+                partial.delete()
+            }
+        }
     }
 
     /** Keeps what [ScriptletImport] produced. Returns true if either file's content changed. */
@@ -97,14 +132,25 @@ object FilterLists {
     }
 
     private fun save(context: Context, fileName: String, json: String): Boolean {
-        val target = File(folder(context), fileName)
+        val dir = folder(context)
+        val gzTarget = File(dir, "$fileName.gz")
+        val plainLegacy = File(dir, fileName)
         val bytes = json.toByteArray(Charsets.UTF_8)
-        if (target.isFile && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)) {
+        val existing = storedFile(dir, fileName)?.let { runCatching { readAutoBytes(it) }.getOrNull() }
+        if (existing != null && existing.contentEquals(bytes) && gzTarget.isFile) {
             return false
         }
-        val partial = File(folder(context), "$fileName.part")
-        partial.writeBytes(bytes)
-        return if (partial.renameTo(target)) true else {
+        val partial = File(dir, "$fileName.gz.part")
+        return try {
+            GZIPOutputStream(partial.outputStream().buffered()).use { it.write(bytes) }
+            if (partial.renameTo(gzTarget)) {
+                plainLegacy.delete()
+                existing == null || !existing.contentEquals(bytes)
+            } else {
+                partial.delete()
+                false
+            }
+        } catch (_: IOException) {
             partial.delete()
             false
         }
@@ -152,11 +198,14 @@ object FilterLists {
         list: FilterList,
         folder: File
     ): DownloadStatus {
-        val target = File(folder, list.fileName)
+        val targetGz = File(folder, "${list.fileName}.gz")
+        val legacyPlain = File(folder, list.fileName)
+        val hasLocal = (targetGz.isFile && targetGz.length() > 0L) || (legacyPlain.isFile && legacyPlain.length() > 0L)
         val partial = File(folder, list.fileName + ".part")
+        val gzPart = File(folder, list.fileName + ".gz.part")
         return try {
             val req = Request.Builder().url(list.url)
-            if (target.isFile && target.length() > 0L) {
+            if (hasLocal) {
                 prefs.getString(KEY_ETAG_PREFIX + list.fileName, null)?.let { req.header("If-None-Match", it) }
                 prefs.getString(KEY_MODIFIED_PREFIX + list.fileName, null)?.let { req.header("If-Modified-Since", it) }
             }
@@ -164,7 +213,7 @@ object FilterLists {
             var newModified: String? = null
             var notModified = false
             client.newCall(req.build()).execute().use { response ->
-                if (response.code == 304 && target.isFile && target.length() > 0L) {
+                if (response.code == 304 && hasLocal) {
                     notModified = true
                     return@use
                 }
@@ -186,7 +235,9 @@ object FilterLists {
                 val lines = partial.useLines { it.take(MIN_LIST_LINES).toList() }
                 if (lines.size < MIN_LIST_LINES || lines.any { it.contains("<html", ignoreCase = true) }) throw IOException("Not a filter list")
             }
-            if (!partial.renameTo(target)) throw IOException("Couldn't save")
+            compressFileToGzip(partial, gzPart)
+            if (!gzPart.renameTo(targetGz)) throw IOException("Couldn't save")
+            legacyPlain.delete()
             prefs.edit().apply {
                 if (newEtag != null) putString(KEY_ETAG_PREFIX + list.fileName, newEtag) else remove(KEY_ETAG_PREFIX + list.fileName)
                 if (newModified != null) putString(KEY_MODIFIED_PREFIX + list.fileName, newModified) else remove(KEY_MODIFIED_PREFIX + list.fileName)
@@ -196,7 +247,24 @@ object FilterLists {
             DownloadStatus.FAILED
         } finally {
             partial.delete()
+            gzPart.delete()
         }
+    }
+
+    internal fun compressFileToGzip(source: File, dest: File) {
+        source.inputStream().buffered().use { input ->
+            GZIPOutputStream(dest.outputStream().buffered()).use { out ->
+                input.copyTo(out, 8192)
+            }
+        }
+    }
+
+    internal fun readAutoBytes(file: File): ByteArray {
+        val raw = file.readBytes()
+        if (raw.size >= 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
+            return GZIPInputStream(raw.inputStream()).use { it.readBytes() }
+        }
+        return raw
     }
 
     private fun copyBounded(input: InputStream, output: OutputStream, maxBytes: Long) {

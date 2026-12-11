@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.mangadot.scaffold.engine.cache.CacheManager
 import net.mangadot.scaffold.ui.browser.BrowserAddress
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -31,7 +32,8 @@ class AdBlockEngine private constructor(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val firstLoad = CountDownLatch(1)
-    private val cacheDir = File(context.noBackupFilesDir, "shield")
+    // Rebuildable compiled snapshot lives in a protected cacheDir folder rather than User Data
+    private val cacheDir = File(context.cacheDir, CacheManager.PROTECTED_CACHE_DIR)
 
     // Telemetry
     private val statsPrefs = context.getSharedPreferences(STATS_PREFS_NAME, Context.MODE_PRIVATE)
@@ -67,11 +69,25 @@ class AdBlockEngine private constructor(private val context: Context) {
         }
         scope.launch {
             try {
+                cleanupLegacyStorage()
+                FilterLists.compressLegacyFiles(context)
                 loadLists(rebuild = false)
             } catch (e: Throwable) {
                 Log.e(TAG, "Initial shield load failed", e)
             } finally {
                 firstLoad.countDown()
+            }
+        }
+    }
+
+    /** Removes pre-compression snapshots from noBackupFilesDir (User Data) and stray temp dirs. */
+    private fun cleanupLegacyStorage() {
+        runCatching {
+            listOf("shield", "shield.tmp", "shield.old").forEach { name ->
+                File(context.noBackupFilesDir, name).takeIf { it.exists() }?.deleteRecursively()
+            }
+            listOf("${CacheManager.PROTECTED_CACHE_DIR}.tmp", "${CacheManager.PROTECTED_CACHE_DIR}.old").forEach { name ->
+                File(context.cacheDir, name).takeIf { it.exists() }?.deleteRecursively()
             }
         }
     }
@@ -331,7 +347,7 @@ class AdBlockEngine private constructor(private val context: Context) {
     companion object {
         private fun cacheStamp(userRules: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
-                .digest("v2\n$BUILT_IN_RULES\n$userRules".toByteArray(Charsets.UTF_8))
+                .digest("v3\n$BUILT_IN_RULES\n$userRules".toByteArray(Charsets.UTF_8))
             return digest.joinToString("") { "%02x".format(it) }
         }
 

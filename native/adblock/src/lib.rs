@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::io::{Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::{Arc, RwLock};
@@ -12,6 +13,9 @@ use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::resources::{PermissionMask, Resource};
 use adblock::Engine;
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
+use flate2::Compression;
 use jni::objects::{JClass, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jstring, JNI_TRUE};
 use jni::JNIEnv;
@@ -60,11 +64,32 @@ fn with_resources(mut engine: Engine, resources: &[Resource]) -> Engine {
     engine
 }
 
+/// Reads a file transparently whether it is plain or gzip-compressed.
+fn read_bytes_auto(path: &Path) -> std::io::Result<Vec<u8>> {
+    let raw = fs::read(path)?;
+    if raw.len() >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
+        let mut decoder = GzDecoder::new(&raw[..]);
+        let mut out = Vec::new();
+        decoder.read_to_end(&mut out)?;
+        Ok(out)
+    } else {
+        Ok(raw)
+    }
+}
+
+fn write_gzip(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+    encoder.write_all(data)?;
+    let compressed = encoder.finish()?;
+    fs::write(path, compressed)
+}
+
 /// Every resource file that reads cleanly; one that doesn't is skipped rather than costing the rest.
 fn read_resources(paths: &[String]) -> Vec<Resource> {
     paths
         .iter()
-        .filter_map(|path| fs::read_to_string(path).ok())
+        .filter_map(|path| read_bytes_auto(Path::new(path)).ok())
+        .filter_map(|bytes| String::from_utf8(bytes).ok())
         .filter_map(|text| serde_json::from_str::<Vec<Resource>>(&text).ok())
         .flatten()
         .collect()
@@ -72,7 +97,9 @@ fn read_resources(paths: &[String]) -> Vec<Resource> {
 
 // A list that isn't quite UTF-8 still has its readable rules used
 fn read_list(path: &str) -> String {
-    fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
+    read_bytes_auto(Path::new(path))
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default()
 }
 
 /// Splits off a rule's options when it has any, the way list syntax marks them.
@@ -200,10 +227,10 @@ fn save(engines: &Engines, count: usize, dir: &Path) -> std::io::Result<()> {
     let _ = fs::remove_dir_all(&old);
     let write_all = (|| -> std::io::Result<()> {
         fs::create_dir_all(&tmp)?;
-        fs::write(tmp.join(MAIN_FILE), engines.main.serialize())?;
-        fs::write(tmp.join(POPUP_FILE), engines.popups.serialize())?;
-        fs::write(tmp.join(TRACKER_FILE), engines.trackers.serialize())?;
-        fs::write(tmp.join(REDIRECT_FILE), engines.redirects.serialize())?;
+        write_gzip(&tmp.join(MAIN_FILE), &engines.main.serialize())?;
+        write_gzip(&tmp.join(POPUP_FILE), &engines.popups.serialize())?;
+        write_gzip(&tmp.join(TRACKER_FILE), &engines.trackers.serialize())?;
+        write_gzip(&tmp.join(REDIRECT_FILE), &engines.redirects.serialize())?;
         fs::write(tmp.join(COUNT_FILE), count.to_string())?;
         if dir.exists() {
             fs::rename(dir, &old)?;
@@ -226,13 +253,13 @@ fn save(engines: &Engines, count: usize, dir: &Path) -> std::io::Result<()> {
 fn restore(dir: &Path, resources: &[Resource]) -> Option<(Engines, usize)> {
     let count = fs::read_to_string(dir.join(COUNT_FILE)).ok()?.trim().parse().ok()?;
     let mut main = Engine::default();
-    main.deserialize(&fs::read(dir.join(MAIN_FILE)).ok()?).ok()?;
+    main.deserialize(&read_bytes_auto(&dir.join(MAIN_FILE)).ok()?).ok()?;
     let mut popups = Engine::default();
-    popups.deserialize(&fs::read(dir.join(POPUP_FILE)).ok()?).ok()?;
+    popups.deserialize(&read_bytes_auto(&dir.join(POPUP_FILE)).ok()?).ok()?;
     let mut trackers = Engine::default();
-    trackers.deserialize(&fs::read(dir.join(TRACKER_FILE)).ok()?).ok()?;
+    trackers.deserialize(&read_bytes_auto(&dir.join(TRACKER_FILE)).ok()?).ok()?;
     let mut redirects = Engine::default();
-    redirects.deserialize(&fs::read(dir.join(REDIRECT_FILE)).ok()?).ok()?;
+    redirects.deserialize(&read_bytes_auto(&dir.join(REDIRECT_FILE)).ok()?).ok()?;
     let engines = Engines {
         main: with_resources(main, resources),
         popups,
@@ -554,6 +581,8 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let (engines, count) = build_engines(&[("||ads.example^".to_string(), false)], &[], &[]);
         save(&engines, count, &dir).unwrap();
+        let raw_main = fs::read(dir.join(MAIN_FILE)).unwrap();
+        assert!(raw_main.len() >= 2 && raw_main[0] == 0x1f && raw_main[1] == 0x8b, "main.dat should be gzip-compressed");
         let (restored, restored_count) = restore(&dir, &[]).unwrap();
         assert_eq!(restored_count, 1);
         let request = Request::new("https://ads.example/x.png", "https://site.example/", "image", "get").unwrap();
@@ -567,6 +596,30 @@ mod tests {
         assert_eq!(restored_count2, 2);
         let tracker = Request::new("https://tracker.example/t.js", "https://site.example/", "script", "get").unwrap();
         assert!(restored2.main.check_network_request(&tracker).should_block());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_gzip_and_plain_lists_and_resources() {
+        let dir = std::env::temp_dir().join("scraffold_adblock_gzip_test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let gz_list = dir.join("easylist.txt.gz");
+        let plain_list = dir.join("plain.txt");
+        write_gzip(&gz_list, b"||gz-ad.example^\n").unwrap();
+        fs::write(&plain_list, b"||plain-ad.example^\n").unwrap();
+        assert_eq!(read_list(gz_list.to_str().unwrap()), "||gz-ad.example^\n");
+        assert_eq!(read_list(plain_list.to_str().unwrap()), "||plain-ad.example^\n");
+
+        let gz_res = dir.join("resources.json.gz");
+        write_gzip(
+            &gz_res,
+            br#"[{"name":"noop.js","aliases":[],"kind":{"mime":"application/javascript"},"content":"KGZ1bmN0aW9uKCl7fSkoKTs="}]"#,
+        )
+        .unwrap();
+        let loaded = read_resources(&[gz_res.to_string_lossy().into_owned()]);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].name, "noop.js");
         let _ = fs::remove_dir_all(&dir);
     }
 }
