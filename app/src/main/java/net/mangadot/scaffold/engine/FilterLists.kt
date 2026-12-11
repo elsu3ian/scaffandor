@@ -56,10 +56,16 @@ object FilterLists {
     private const val PREFS_NAME = "scraffold_filter_lists"
     private const val KEY_UPDATED = "updated_at"
     private const val KEY_ATTEMPTED = "attempted_at"
+    private const val KEY_ETAG_PREFIX = "etag_"
+    private const val KEY_MODIFIED_PREFIX = "mod_"
     private val MAX_AGE_MS = TimeUnit.DAYS.toMillis(4)
     private val RETRY_AFTER_MS = TimeUnit.HOURS.toMillis(6)
     private const val MAX_LIST_BYTES = 20L * 1024 * 1024
     private const val MIN_LIST_LINES = 20
+
+    data class UpdateResult(val reached: Int, val changed: Int)
+
+    private enum class DownloadStatus { CHANGED, NOT_MODIFIED, FAILED }
 
     private fun folder(context: Context) = File(context.filesDir, "filters").apply { mkdirs() }
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -82,16 +88,26 @@ object FilterLists {
         return RESOURCE_FILES.map { File(folder(context), it) }.filter { it.exists() }
     }
 
-    /** Keeps what [ScriptletImport] produced. A half that failed leaves its last good copy in place. */
-    fun saveImport(context: Context, result: ScriptletImport.Result) {
-        result.scriptlets?.let { save(context, SCRIPTLETS_FILE, it) }
-        result.redirects?.let { save(context, REDIRECTS_FILE, it) }
+    /** Keeps what [ScriptletImport] produced. Returns true if either file's content changed. */
+    fun saveImport(context: Context, result: ScriptletImport.Result): Boolean {
+        var changed = false
+        result.scriptlets?.let { if (save(context, SCRIPTLETS_FILE, it)) changed = true }
+        result.redirects?.let { if (save(context, REDIRECTS_FILE, it)) changed = true }
+        return changed
     }
 
-    private fun save(context: Context, fileName: String, json: String) {
+    private fun save(context: Context, fileName: String, json: String): Boolean {
+        val target = File(folder(context), fileName)
+        val bytes = json.toByteArray(Charsets.UTF_8)
+        if (target.isFile && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)) {
+            return false
+        }
         val partial = File(folder(context), "$fileName.part")
-        partial.writeText(json)
-        if (!partial.renameTo(File(folder(context), fileName))) partial.delete()
+        partial.writeBytes(bytes)
+        return if (partial.renameTo(target)) true else {
+            partial.delete()
+            false
+        }
     }
 
     /** How many block lists there are to download. */
@@ -109,33 +125,59 @@ object FilterLists {
         return stale && now - prefs(context).getLong(KEY_ATTEMPTED, 0L) > RETRY_AFTER_MS
     }
 
-    /** A list that fails keeps its last good copy. Returns how many lists arrived. */
-    suspend fun update(context: Context): Int = withContext(Dispatchers.IO) {
-        prefs(context).edit().putLong(KEY_ATTEMPTED, System.currentTimeMillis()).apply()
+    /** A list that fails keeps its last good copy. Uses ETag / Last-Modified to skip unchanged lists. */
+    suspend fun update(context: Context): UpdateResult = withContext(Dispatchers.IO) {
+        val prefs = prefs(context)
+        prefs.edit().putLong(KEY_ATTEMPTED, System.currentTimeMillis()).apply()
         val client = HttpClients.shared.newBuilder().callTimeout(90, TimeUnit.SECONDS).build()
-        val arrived = (LISTS + RESOURCES).count { list ->
-            try {
-                download(client, list, folder(context))
-                true
-            } catch (e: IOException) {
-                false
+        var reached = 0
+        var changed = 0
+        for (list in LISTS + RESOURCES) {
+            when (download(client, prefs, list, folder(context))) {
+                DownloadStatus.CHANGED -> {
+                    reached++
+                    changed++
+                }
+                DownloadStatus.NOT_MODIFIED -> reached++
+                DownloadStatus.FAILED -> {}
             }
         }
-        if (arrived > 0) prefs(context).edit().putLong(KEY_UPDATED, System.currentTimeMillis()).apply()
-        arrived
+        if (reached > 0) prefs.edit().putLong(KEY_UPDATED, System.currentTimeMillis()).apply()
+        UpdateResult(reached = reached, changed = changed)
     }
 
-    private fun download(client: OkHttpClient, list: FilterList, folder: File) {
+    private fun download(
+        client: OkHttpClient,
+        prefs: android.content.SharedPreferences,
+        list: FilterList,
+        folder: File
+    ): DownloadStatus {
+        val target = File(folder, list.fileName)
         val partial = File(folder, list.fileName + ".part")
-        try {
-            client.newCall(Request.Builder().url(list.url).build()).execute().use { response ->
+        return try {
+            val req = Request.Builder().url(list.url)
+            if (target.isFile && target.length() > 0L) {
+                prefs.getString(KEY_ETAG_PREFIX + list.fileName, null)?.let { req.header("If-None-Match", it) }
+                prefs.getString(KEY_MODIFIED_PREFIX + list.fileName, null)?.let { req.header("If-Modified-Since", it) }
+            }
+            var newEtag: String? = null
+            var newModified: String? = null
+            var notModified = false
+            client.newCall(req.build()).execute().use { response ->
+                if (response.code == 304 && target.isFile && target.length() > 0L) {
+                    notModified = true
+                    return@use
+                }
                 val body = response.body
                 if (!response.isSuccessful || body == null) throw IOException("HTTP ${response.code}")
                 if (body.contentLength() > MAX_LIST_BYTES) throw IOException("Too large")
+                newEtag = response.header("ETag")
+                newModified = response.header("Last-Modified")
                 partial.outputStream().use { out ->
                     copyBounded(body.byteStream(), out, MAX_LIST_BYTES)
                 }
             }
+            if (notModified) return DownloadStatus.NOT_MODIFIED
             // An error page served with a success code must not replace a good list
             if (list === RESOURCES) {
                 val start = partial.bufferedReader().use { reader -> CharArray(64).let { String(it, 0, maxOf(reader.read(it), 0)) } }
@@ -144,7 +186,14 @@ object FilterLists {
                 val lines = partial.useLines { it.take(MIN_LIST_LINES).toList() }
                 if (lines.size < MIN_LIST_LINES || lines.any { it.contains("<html", ignoreCase = true) }) throw IOException("Not a filter list")
             }
-            if (!partial.renameTo(File(folder, list.fileName))) throw IOException("Couldn't save")
+            if (!partial.renameTo(target)) throw IOException("Couldn't save")
+            prefs.edit().apply {
+                if (newEtag != null) putString(KEY_ETAG_PREFIX + list.fileName, newEtag) else remove(KEY_ETAG_PREFIX + list.fileName)
+                if (newModified != null) putString(KEY_MODIFIED_PREFIX + list.fileName, newModified) else remove(KEY_MODIFIED_PREFIX + list.fileName)
+            }.apply()
+            DownloadStatus.CHANGED
+        } catch (e: IOException) {
+            DownloadStatus.FAILED
         } finally {
             partial.delete()
         }

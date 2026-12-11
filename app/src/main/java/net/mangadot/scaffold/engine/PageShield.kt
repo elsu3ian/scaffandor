@@ -389,9 +389,13 @@ class PageShield private constructor(
     };
     var OPERATOR_ANYWHERE = /:(has-text|contains|-abp-contains|-abp-has|matches-attr|matches-css|matches-css-before|matches-css-after|matches-path|min-text-length|upward|nth-ancestor|xpath|watch-attr|others)\(/;
     // Null stands for the whole document, which only CSS and XPath start from; the rest start from every element
+    var MAX_BODY_SCAN = 3500;
     var run = function (steps, nodes) {
       for (var i = 0; i < steps.length; i++) {
-        if (nodes === null && !steps[i].document) nodes = Array.from(document.querySelectorAll('body *'));
+        if (nodes === null && !steps[i].document) {
+          if (!document.body || document.body.getElementsByTagName('*').length > MAX_BODY_SCAN) return [];
+          nodes = Array.from(document.querySelectorAll('body *'));
+        }
         nodes = steps[i](nodes);
         if (!nodes.length) break;
       }
@@ -449,18 +453,23 @@ class PageShield private constructor(
       marked = now;
     };
 
-    // Runs again once the page settles after a change, waiting longer when a pass is slow
+    // Runs again once the page settles after a change, waiting longer when a pass is slow.
+    // Skips work while the page is hidden and catches up once visible again.
     var timer = 0;
-    var gap = 100;
+    var gap = 400;
     var due = 0;
+    var dirty = false;
     var go = function () {
       timer = 0;
+      if (document.hidden) { dirty = true; return; }
+      dirty = false;
       var started = Date.now();
       pass();
-      gap = Math.min(2000, Math.max(100, (Date.now() - started) * 10));
+      gap = Math.min(3000, Math.max(400, (Date.now() - started) * 10));
       due = Date.now() + gap;
     };
     var soon = function () {
+      if (document.hidden) { dirty = true; return; }
       if (!timer) timer = later(go, Math.max(0, due - Date.now()));
     };
     var options = { childList: true, subtree: true };
@@ -474,6 +483,9 @@ class PageShield private constructor(
         if (!name || name.indexOf(mark) !== 0) return soon();
       }
     }).observe(document, options);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && dirty) soon();
+    });
     document.addEventListener('DOMContentLoaded', soon, { once: true });
     soon();
 """
@@ -525,48 +537,70 @@ $PROCEDURAL
   if (!data.generic) return;
 
   var seen = Object.create(null);
+  var seenCount = 0;
+  var MAX_SEEN = 20000;
+  var MAX_CSS_CHARS = 512 * 1024;
   var classes = [];
   var ids = [];
   var timer = 0;
   var note = function (element) {
+    if (seenCount >= MAX_SEEN) return;
     if (element.id && !seen['#' + element.id]) {
       seen['#' + element.id] = true;
+      seenCount++;
       ids.push(element.id);
     }
     var list = element.classList;
     if (!list) return;
-    for (var i = 0; i < list.length; i++) {
+    for (var i = 0; i < list.length && seenCount < MAX_SEEN; i++) {
       if (!seen['.' + list[i]]) {
         seen['.' + list[i]] = true;
+        seenCount++;
         classes.push(list[i]);
       }
     }
   };
   var flush = function () {
     timer = 0;
-    if (!classes.length && !ids.length) return;
+    if (document.hidden || (!classes.length && !ids.length)) return;
     var found = shield.generic(token, url, JSON.stringify(classes), JSON.stringify(ids));
     classes = [];
     ids = [];
-    if (found) {
+    if (found && css.length + found.length <= MAX_CSS_CHARS) {
       css += found;
       apply();
     }
   };
+  var scheduleFlush = function () {
+    if (timer || document.hidden || (!classes.length && !ids.length)) return;
+    if (window.requestIdleCallback) {
+      timer = later(function () {
+        window.requestIdleCallback(function () { flush(); }, { timeout: 600 });
+      }, 300);
+    } else {
+      timer = later(flush, 300);
+    }
+  };
   var scan = function (node) {
-    if (node.nodeType !== 1) return;
+    if (node.nodeType !== 1 || seenCount >= MAX_SEEN) return;
     note(node);
-    var all = node.querySelectorAll('[id],[class]');
-    for (var i = 0; i < all.length; i++) note(all[i]);
+    if (node.firstElementChild) {
+      var all = node.querySelectorAll('[id],[class]');
+      for (var i = 0; i < all.length && seenCount < MAX_SEEN; i++) note(all[i]);
+    }
   };
   new MutationObserver(function (records) {
-    for (var i = 0; i < records.length; i++) {
+    var before = classes.length + ids.length;
+    for (var i = 0; i < records.length && seenCount < MAX_SEEN; i++) {
       var record = records[i];
       if (record.type === 'attributes') note(record.target);
       else for (var j = 0; j < record.addedNodes.length; j++) scan(record.addedNodes[j]);
     }
-    if (!timer) timer = later(flush, 50);
+    if (classes.length + ids.length > before) scheduleFlush();
   }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['id', 'class'] });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && (classes.length || ids.length)) scheduleFlush();
+  });
   if (document.documentElement) scan(document.documentElement);
   flush();
 })();

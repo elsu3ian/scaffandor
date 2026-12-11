@@ -19,6 +19,7 @@ object BatteryUse {
     private const val PREFS_NAME = "scraffold_usage_battery"
     private const val KEEP_DAYS = 366L
     private const val HOURS_PREFS_NAME = "scraffold_usage_battery_hours"
+    private const val KEY_LAST_PRUNED = "_last_pruned_day"
 
     /** The battery at a moment: its charge in microamp hours where the phone reports it, and its percent. */
     class Reading(val charge: Long, val percent: Int)
@@ -96,14 +97,20 @@ object BatteryUse {
     }
 
     private fun prune(context: Context) {
-        val oldest = LocalDate.now().minusDays(KEEP_DAYS)
+        val today = LocalDate.now()
+        val todayKey = today.toString()
         val prefs = prefs(context)
+        if (prefs.getString(KEY_LAST_PRUNED, null) == todayKey) return
+        val oldest = today.minusDays(KEEP_DAYS)
         val stale = prefs.all.keys.filter { key ->
-            runCatching { LocalDate.parse(key.substringBefore('|')) }.getOrNull()?.isBefore(oldest) ?: true
+            key != KEY_LAST_PRUNED && (runCatching { LocalDate.parse(key.substringBefore('|')) }.getOrNull()?.isBefore(oldest) ?: true)
         }
-        if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach(::remove) }.apply()
+        prefs.edit().apply {
+            stale.forEach(::remove)
+            putString(KEY_LAST_PRUNED, todayKey)
+        }.apply()
         // Hours are kept as long as screen time's are
-        val oldestHours = LocalDate.now().minusDays(UsageStore.KEEP_HOURS_DAYS)
+        val oldestHours = today.minusDays(UsageStore.KEEP_HOURS_DAYS)
         val hours = hourPrefs(context)
         val staleHours = hours.all.keys.filter { key ->
             runCatching { LocalDate.parse(key.substringBefore('|')) }.getOrNull()?.isBefore(oldestHours) ?: true

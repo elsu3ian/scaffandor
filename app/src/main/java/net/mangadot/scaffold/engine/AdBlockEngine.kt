@@ -118,16 +118,20 @@ class AdBlockEngine private constructor(private val context: Context) {
     }
 
     suspend fun updateListsNow(): Int {
-        val arrived = FilterLists.update(context)
-        // Without them, +js rules still find Brave's scriptlets, and $redirect rules just block
-        val imported = ScriptletImport.run(context, FilterLists.SCRIPTLETS_SOURCE, FilterLists.REDIRECTS_SOURCE)
-        FilterLists.saveImport(context, imported)
-        Log.i(TAG, "Scriptlets ${if (imported.scriptlets != null) "imported" else "unavailable"}, " +
-            "redirect resources ${if (imported.redirects != null) "imported" else "unavailable"}")
-        if (arrived > 0 || imported.scriptlets != null || imported.redirects != null) {
+        val result = FilterLists.update(context)
+        // Skip spawning a headless WebView when offline (no list server could be reached)
+        var importChanged = false
+        if (result.reached > 0) {
+            // Without them, +js rules still find Brave's scriptlets, and $redirect rules just block
+            val imported = ScriptletImport.run(context, FilterLists.SCRIPTLETS_SOURCE, FilterLists.REDIRECTS_SOURCE)
+            importChanged = FilterLists.saveImport(context, imported)
+            Log.i(TAG, "Scriptlets ${if (imported.scriptlets != null) "imported" else "unavailable"}, " +
+                "redirect resources ${if (imported.redirects != null) "imported" else "unavailable"}")
+        }
+        if (result.changed > 0 || importChanged) {
             withContext(Dispatchers.IO) { loadLists(rebuild = true) }
         }
-        return arrived
+        return result.reached
     }
 
     /**

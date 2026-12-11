@@ -4,6 +4,8 @@ import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import net.mangadot.scaffold.databinding.LayoutDialogShieldBinding
 import net.mangadot.scaffold.engine.AdBlockEngine
 import net.mangadot.scaffold.engine.DeckWebView
@@ -75,6 +77,18 @@ object ShieldMeter {
                 view.root.postDelayed(this, REFRESH_MS)
             }
         }
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> view.root.removeCallbacks(ticker)
+                Lifecycle.Event.ON_START -> {
+                    view.root.removeCallbacks(ticker)
+                    refresh()
+                    view.root.postDelayed(ticker, REFRESH_MS)
+                }
+                else -> {}
+            }
+        }
+        activity.lifecycle.addObserver(lifecycleObserver)
         refresh()
         view.root.postDelayed(ticker, REFRESH_MS)
 
@@ -83,7 +97,10 @@ object ShieldMeter {
             .setView(view.root)
             .setPositiveButton("Done", null)
             .setNeutralButton("Hide an element") { _, _ -> ElementPicker.start(activity, web) }
-            .setOnDismissListener { view.root.removeCallbacks(ticker) }
+            .setOnDismissListener {
+                activity.lifecycle.removeObserver(lifecycleObserver)
+                view.root.removeCallbacks(ticker)
+            }
             .showCosmic()
     }
 }

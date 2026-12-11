@@ -67,6 +67,7 @@ class PageFiles private constructor(
     private class Saving(val target: Target, val mimeType: String, val row: Long) {
         /** The end of the furthest piece, which is the file's size so far. */
         var written = 0L
+        var lastProgressAt = 0L
         var closed = false
     }
 
@@ -75,6 +76,7 @@ class PageFiles private constructor(
     private val downloads = AppDatabase.getInstance(appContext).downloadDao()
     private val asked = ConcurrentHashMap<String, Asked>()
     private val saving = ConcurrentHashMap<String, Saving>()
+    private val releaseScreenOnStall = Runnable { webView.keepScreenOn = false }
 
     fun save(context: Context, url: String, contentDisposition: String?, mimeType: String?) {
         if (!WebDownloads.canWrite(context)) return
@@ -199,9 +201,14 @@ class PageFiles private constructor(
                     while (buffer.hasRemaining()) cursor += channel.write(buffer, cursor)
                     if (cursor > file.written) {
                         file.written = cursor
-                        downloads.progress(file.row, file.written)
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - file.lastProgressAt >= PROGRESS_INTERVAL_MS) {
+                            file.lastProgressAt = now
+                            downloads.progress(file.row, file.written)
+                        }
                     }
                 }
+                touchScreenOn()
                 true
             } catch (e: Exception) {
                 end(id, false)
@@ -298,9 +305,16 @@ class PageFiles private constructor(
         }
     }
 
-    /** A page writing a file can't do it asleep, so the screen stays on until it's done. */
+    /** Keeps the screen awake while chunks are actively arriving, releasing after a stall timeout. */
     private fun keepScreenOn() {
-        webView.keepScreenOn = saving.isNotEmpty()
+        main.removeCallbacks(releaseScreenOnStall)
+        val active = saving.isNotEmpty()
+        webView.keepScreenOn = active
+        if (active) main.postDelayed(releaseScreenOnStall, STALL_TIMEOUT_MS)
+    }
+
+    private fun touchScreenOn() {
+        main.post { keepScreenOn() }
     }
 
     /** The name the page gave the file, else one from the download itself, with an extension that fits. */
@@ -379,6 +393,8 @@ class PageFiles private constructor(
         private const val MAX_ACTIVE_SAVES = 4
         private const val MAX_FILE_BYTES = 4L * 1024L * 1024L * 1024L
         private const val MAX_CHUNK_BASE64 = 4 * 1024 * 1024
+        private const val PROGRESS_INTERVAL_MS = 1000L
+        private const val STALL_TIMEOUT_MS = 60_000L
         private val ioExecutor = Executors.newSingleThreadExecutor()
 
         /** Call after [AppProfiles.attach], which an added interface or script would block. */
@@ -406,21 +422,27 @@ class PageFiles private constructor(
   if (!bridge) return;
   try { delete window[${JSONObject.quote(name)}]; } catch (e) {}
   var token = ${JSONObject.quote(token)};
-  var STEP = 2097152, KEEP = 60000, NAMES = 50;
+  var STEP = 2097152, KEEP = 60000, NAMES = 50, MAX_MADE = 20;
   var made = new Map(), names = new Map(), picks = new Map();
   var pickSeq = 0;
 
-  // A page often lets go of the link as soon as it's clicked, before the file can be read through it
+  // A page often lets go of the link as soon as it's clicked, before the file can be read through it.
+  // Bounded so pages that never revoke object URLs cannot pin large Blobs in blob_storage forever.
   var create = URL.createObjectURL, revoke = URL.revokeObjectURL;
   URL.createObjectURL = function (thing) {
     var url = create.apply(this, arguments);
-    if (thing instanceof Blob) made.set(url, thing);
+    if (thing instanceof Blob) {
+      made.delete(url);
+      made.set(url, thing);
+      if (made.size > MAX_MADE) made.delete(made.keys().next().value);
+    }
     return url;
   };
   URL.revokeObjectURL = function (url) {
     if (made.has(url)) setTimeout(function () { made.delete(url); }, KEEP);
     return revoke.apply(this, arguments);
   };
+  addEventListener('pagehide', function () { made.clear(); });
 
   // The name a page gives a download lives on its link, which the download itself doesn't carry
   function remember(a) {

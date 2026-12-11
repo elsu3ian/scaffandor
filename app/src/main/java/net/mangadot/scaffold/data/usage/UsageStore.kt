@@ -16,6 +16,7 @@ object UsageStore {
     private const val PREFS_NAME = "scraffold_usage"
     private const val KEEP_DAYS = 366L
     private const val HOURS_PREFS_NAME = "scraffold_usage_hours"
+    private const val KEY_LAST_PRUNED = "_last_pruned_day"
     // Hours make many more entries, so fewer days of them are kept
     const val KEEP_HOURS_DAYS = 31L
     // A span longer than this is a clock that jumped, not someone reading
@@ -96,13 +97,19 @@ object UsageStore {
     }
 
     private fun prune(context: Context) {
-        val oldest = LocalDate.now().minusDays(KEEP_DAYS)
+        val today = LocalDate.now()
+        val todayKey = today.toString()
         val prefs = prefs(context)
+        if (prefs.getString(KEY_LAST_PRUNED, null) == todayKey) return
+        val oldest = today.minusDays(KEEP_DAYS)
         val stale = prefs.all.keys.filter { key ->
-            runCatching { LocalDate.parse(key.substringBefore('|')) }.getOrNull()?.isBefore(oldest) ?: true
+            key != KEY_LAST_PRUNED && (runCatching { LocalDate.parse(key.substringBefore('|')) }.getOrNull()?.isBefore(oldest) ?: true)
         }
-        if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach(::remove) }.apply()
-        val oldestHours = LocalDate.now().minusDays(KEEP_HOURS_DAYS)
+        prefs.edit().apply {
+            stale.forEach(::remove)
+            putString(KEY_LAST_PRUNED, todayKey)
+        }.apply()
+        val oldestHours = today.minusDays(KEEP_HOURS_DAYS)
         val hours = hourPrefs(context)
         val staleHours = hours.all.keys.filter { key ->
             runCatching { LocalDate.parse(key.substringBefore('|')) }.getOrNull()?.isBefore(oldestHours) ?: true

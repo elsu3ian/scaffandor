@@ -34,6 +34,12 @@ object HighRefresh {
     private const val PROBE_STEP_MS = 900L
 
     private var lastTouchAt = 0L
+    private var cachedDisplayKey: String? = null
+    private var cachedModes: List<Display.Mode> = emptyList()
+    private var cachedFastestModeId: Int = 0
+    private var cachedFastestRate: Float = 0f
+    private var cachedSlowModeId: Int = 0
+    private var cachedSlowRate: Float = 0f
 
     /** True while [probe] is finding out whether the phone lets apps pick the rate. */
     var probing = false
@@ -128,7 +134,8 @@ object HighRefresh {
         if (probing || chosen(activity) != ADAPTIVE) return false
         return when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN -> {
-                request(activity, modeFor(activity, rates(activity).maxOrNull() ?: 60))
+                ensureModeCache(activity)
+                requestFast(activity, cachedFastestModeId, cachedFastestRate)
                 false
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
@@ -138,7 +145,10 @@ object HighRefresh {
 
     /** For Adaptive, once the screen has been still for [SETTLE_MS]. */
     fun settle(activity: Activity) {
-        if (!probing && chosen(activity) == ADAPTIVE) request(activity, modeFor(activity, slowRate(activity)))
+        if (!probing && chosen(activity) == ADAPTIVE) {
+            ensureModeCache(activity)
+            requestFast(activity, cachedSlowModeId, cachedSlowRate)
+        }
     }
 
     /** The rate the screen runs at this moment, in Hz. */
@@ -166,20 +176,48 @@ object HighRefresh {
      */
     private fun request(activity: Activity, modeId: Int) {
         val rate = if (modeId == 0) 0f else modes(activity).firstOrNull { it.modeId == modeId }?.refreshRate ?: 0f
+        requestFast(activity, modeId, rate)
+    }
+
+    private fun requestFast(activity: Activity, modeId: Int, rate: Float) {
         val attributes = activity.window.attributes
-        if (attributes.preferredDisplayModeId != modeId || attributes.preferredRefreshRate != rate) {
+        val changed = attributes.preferredDisplayModeId != modeId || attributes.preferredRefreshRate != rate
+        if (changed) {
             attributes.preferredDisplayModeId = modeId
             attributes.preferredRefreshRate = rate
             activity.window.attributes = attributes
         }
-        if (Build.VERSION.SDK_INT >= 35) activity.window.decorView.requestedFrameRate = if (rate > 0f) rate else Float.NaN
+        if (Build.VERSION.SDK_INT >= 35) {
+            val desired = if (rate > 0f) rate else Float.NaN
+            val current = activity.window.decorView.requestedFrameRate
+            val same = (desired.isNaN() && current.isNaN()) || current == desired
+            if (!same) activity.window.decorView.requestedFrameRate = desired
+        }
     }
 
-    // Other resolutions are left out, so a rate never changes how sharp the screen is
+    // Other resolutions are left out, so a rate never changes how sharp the screen is.
+    // Cached per display and physical resolution so ACTION_MOVE never triggers Binder IPC per touch sample.
     private fun modes(activity: Activity): List<Display.Mode> {
+        ensureModeCache(activity)
+        return cachedModes
+    }
+
+    private fun ensureModeCache(activity: Activity) {
         val display = display(activity)
         val current = display.mode
-        return display.supportedModes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+        val key = "${display.displayId}:${current.physicalWidth}x${current.physicalHeight}"
+        if (key == cachedDisplayKey && cachedModes.isNotEmpty()) return
+        val filtered = display.supportedModes.filter {
+            it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+        }
+        cachedDisplayKey = key
+        cachedModes = filtered
+        val fastest = filtered.maxByOrNull { it.refreshRate }
+        cachedFastestModeId = fastest?.modeId ?: 0
+        cachedFastestRate = fastest?.refreshRate ?: 0f
+        val slow = filtered.filter { Math.round(it.refreshRate) >= 60 }.minByOrNull { it.refreshRate } ?: fastest
+        cachedSlowModeId = slow?.modeId ?: 0
+        cachedSlowRate = slow?.refreshRate ?: 0f
     }
 
     private fun display(activity: Activity): Display =

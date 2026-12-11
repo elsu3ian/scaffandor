@@ -150,6 +150,11 @@ abstract class CosmicActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        window?.decorView?.removeCallbacks(settle)
+        super.onPause()
+    }
+
     override fun onStop() {
         if (!bypassAppLock()) {
             AppLock.onActivityStopped(this, lockAppId())
@@ -158,6 +163,7 @@ abstract class CosmicActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        window?.decorView?.removeCallbacks(settle)
         AppLock.onActivityDestroyed(this)
         super.onDestroy()
     }

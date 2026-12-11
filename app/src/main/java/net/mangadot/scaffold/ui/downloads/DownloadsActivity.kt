@@ -36,6 +36,8 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.R
@@ -89,6 +91,7 @@ class DownloadsActivity : CosmicActivity() {
     private lateinit var downloads: DownloadDao
     private val adapter = Adapter()
     private var all: List<DownloadEntity> = emptyList()
+    private val hasRunning = MutableStateFlow(false)
     private val live = mutableMapOf<Long, Live>()
     private var kind = Kind.ALL
     private var search = ""
@@ -131,15 +134,19 @@ class DownloadsActivity : CosmicActivity() {
         lifecycleScope.launch {
             downloads.all().collect { list ->
                 all = list
+                hasRunning.value = list.any { it.state == DownloadEntity.RUNNING }
                 show()
             }
         }
         lifecycleScope.launch { forgetMissing() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    follow()
-                    delay(FOLLOW_EVERY)
+                hasRunning.collectLatest { running ->
+                    if (!running) return@collectLatest
+                    while (true) {
+                        follow()
+                        delay(FOLLOW_EVERY)
+                    }
                 }
             }
         }
