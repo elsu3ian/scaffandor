@@ -32,9 +32,12 @@ class AppAdapter(
             notifyDataSetChanged()
         }
 
+    private var parsedScripts: List<UserscriptMeta> = emptyList()
+
     var scripts: List<ScriptEntity> = emptyList()
         set(value) {
             field = value
+            parsedScripts = value.map { UserscriptMeta.parse(it.code) }
             notifyDataSetChanged()
         }
 
@@ -108,7 +111,7 @@ class AppAdapter(
     }
 
     private fun scriptCountLabel(app: WebAppEntity): String {
-        val count = scripts.count { UserscriptMeta.parse(it.code).appliesTo(app.url) }
+        val count = parsedScripts.count { it.appliesTo(app.url) }
         return if (count == 1) "1 script" else "$count scripts"
     }
 

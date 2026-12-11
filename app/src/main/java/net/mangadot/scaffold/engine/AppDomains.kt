@@ -1,6 +1,7 @@
 package net.mangadot.scaffold.engine
 
 import android.content.Context
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Per-app extra allowed domains so companion hosts (SSO, OAuth, CDNs, subdomains) stay inside the
@@ -9,13 +10,16 @@ import android.content.Context
 object AppDomains {
 
     private const val PREFS_NAME = "scraffold_app_domains"
+    private val cache = ConcurrentHashMap<String, List<String>>()
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun rules(context: Context, appId: String?): List<String> {
         if (appId.isNullOrEmpty()) return emptyList()
-        return parseRules(prefs(context).getString(appId, "").orEmpty())
+        return cache.computeIfAbsent(appId) {
+            parseRules(prefs(context).getString(appId, "").orEmpty())
+        }
     }
 
     fun rawText(context: Context, appId: String?): String {
@@ -24,14 +28,17 @@ object AppDomains {
     }
 
     fun save(context: Context, appId: String, raw: String) {
-        val cleaned = parseRules(raw).joinToString("\n")
+        val parsed = parseRules(raw)
+        val cleaned = parsed.joinToString("\n")
         val editor = prefs(context).edit()
         if (cleaned.isEmpty()) editor.remove(appId) else editor.putString(appId, cleaned)
         editor.apply()
+        cache[appId] = parsed
     }
 
     fun clear(context: Context, appId: String) {
         prefs(context).edit().remove(appId).apply()
+        cache.remove(appId)
     }
 
     fun isAllowed(context: Context, appId: String?, host: String?): Boolean {
