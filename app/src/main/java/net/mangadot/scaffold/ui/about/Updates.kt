@@ -58,8 +58,14 @@ object Updates {
             val latestName = VERSION_NAME.find(build)?.groupValues?.get(1) ?: return@withContext Check.Failed
             val latestCode = versionCodeOf(latestName) ?: return@withContext Check.Failed
             if (latestCode <= BuildConfig.VERSION_CODE) return@withContext Check.Current
-            val link = download("$raw/README.md")?.let { DOWNLOAD_BUTTON.find(it)?.groupValues?.get(1) }
-                ?: context.getString(R.string.github_repo_url)
+            val readmeLink = download("$raw/README.md")?.let { DOWNLOAD_BUTTON.find(it)?.groupValues?.get(1) }
+            val releaseApk = releaseApkUrl(repository, latestName)
+            val link = when {
+                readmeLink != null && isTrustedApkUrl(readmeLink) -> readmeLink
+                headExists(releaseApk) -> releaseApk
+                readmeLink != null -> readmeLink
+                else -> context.getString(R.string.github_repo_url)
+            }
             val notes = download("$raw/CHANGELOG.md")?.let { releaseNotes(it, latestName) }
             Check.Available(latestName, latestCode, link, notes)
         } catch (e: Exception) {
@@ -258,6 +264,14 @@ object Updates {
         into.append(text)
         into.setSpan(StyleSpan(Typeface.BOLD), from, into.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
+
+    /** Direct GitHub Release APK asset URL for [version] in [repository]. */
+    internal fun releaseApkUrl(repository: String, version: String): String =
+        "https://github.com/$repository/releases/download/v$version/Scraffold-app-release-beta.apk"
+
+    private fun headExists(url: String): Boolean = runCatching {
+        HttpClients.shared.newCall(Request.Builder().url(url).head().build()).execute().use { it.isSuccessful }
+    }.getOrDefault(false)
 
     private fun download(url: String): String? {
         HttpClients.shared.newCall(Request.Builder().url(url).build()).execute().use { response ->
