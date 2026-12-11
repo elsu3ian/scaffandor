@@ -1,9 +1,13 @@
 package net.mangadot.scaffold.ui.container
 
+import android.app.PictureInPictureParams
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.util.Rational
 import net.mangadot.scaffold.data.settings.WebAppSettings
 import android.net.Uri
 import android.os.Build
@@ -658,13 +662,39 @@ class WebContainerActivity : CosmicActivity() {
         })
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (fullscreenVideo.isShowing &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            runCatching {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        binding.edgeDockBall.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        if (isInPictureInPictureMode) {
+            hideQuickMenu()
+            if (findInPage.isShowing) findInPage.hide()
+            binding.containerProgressBar.visibility = View.GONE
+        }
+    }
+
     override fun onPause() {
         usage.stop()
         adBlockEngine.flushStats()
         // WebView only writes cookies to disk every so often, so a kill could otherwise lose a fresh login
         cookies.flush()
         rememberPage()
-        binding.deckWebview.onPause()
+        if (!isInPictureInPictureMode) {
+            binding.deckWebview.onPause()
+        }
         super.onPause()
     }
 

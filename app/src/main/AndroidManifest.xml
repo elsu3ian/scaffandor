@@ -71,7 +71,8 @@
             android:name=".ui.container.WebContainerActivity"
             android:exported="false"
             android:documentLaunchMode="intoExisting"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
 
         <!-- In-App Browser for links that leave a web app -->
