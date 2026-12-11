@@ -409,6 +409,7 @@ class MainActivity : CosmicActivity() {
 
     /** The guide the first time, or when Settings asks for it; otherwise news of an update, if there is one. */
     private fun greet() {
+        if (intent.action == Intent.ACTION_SEND || intent.hasExtra(EXTRA_LAUNCH_APP_ID)) return
         val prefs = getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE)
         if (intent.getBooleanExtra(EXTRA_SHOW_GUIDE, false) || !prefs.getBoolean(KEY_GUIDE_SEEN, false)) {
             showGuide()
