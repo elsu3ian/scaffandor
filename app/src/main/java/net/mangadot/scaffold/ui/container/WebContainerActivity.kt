@@ -90,6 +90,7 @@ class WebContainerActivity : CosmicActivity() {
     private var appliedScripts: List<Pair<String, Long>> = emptyList()
     private var cfBlockDialog: AlertDialog? = null
     private var cfBlockPromptedHost: String? = null
+    private lateinit var findInPage: FindInPageBar
 
     companion object {
         const val EXTRA_NAVIGATE_URL = "extra_navigate_url"
@@ -137,6 +138,7 @@ class WebContainerActivity : CosmicActivity() {
         identity = AppIdentity(this, webAppRepository, binding.deckWebview, current = { currentApp }, update = { currentApp = it })
 
         setupWindowInsets()
+        findInPage = FindInPageBar(this, binding.containerRootLayout) { binding.deckWebview }
         setupWebView(appId, appUrl)
         setupAssistiveEdgeBall()
         setupBackNavigation()
@@ -245,7 +247,8 @@ class WebContainerActivity : CosmicActivity() {
                 binding.btnBallTextSize,
                 binding.btnBallDesktop,
                 binding.btnBallCopyLink,
-                binding.btnBallExternal
+                binding.btnBallExternal,
+                binding.btnBallFind
             ),
             onOpen = {
                 val currentDesktop = currentApp?.effectiveSettings(this)?.desktop == true
@@ -308,6 +311,11 @@ class WebContainerActivity : CosmicActivity() {
             val url = binding.deckWebview.url ?: currentApp?.url ?: return@setOnLongClickListener true
             CustomTabLauncher.openInFullBrowser(this, url)
             true
+        }
+
+        binding.btnBallFind.setOnClickListener {
+            hideQuickMenu()
+            findInPage.show()
         }
 
     }
@@ -626,6 +634,8 @@ class WebContainerActivity : CosmicActivity() {
             override fun handleOnBackPressed() {
                 if (fullscreenVideo.isShowing) {
                     fullscreenVideo.exit()
+                } else if (findInPage.isShowing) {
+                    findInPage.hide()
                 } else if (assistiveBall.isOpen) {
                     hideQuickMenu()
                 } else if (binding.deckWebview.canGoBack()) {

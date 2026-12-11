@@ -68,6 +68,7 @@ import net.mangadot.scaffold.ui.browser.BrowserAddress.isSignIn
 import net.mangadot.scaffold.ui.browser.BrowserAddress.isWebPage
 import net.mangadot.scaffold.ui.container.AssistiveBall
 import net.mangadot.scaffold.ui.container.FileChooser
+import net.mangadot.scaffold.ui.container.FindInPageBar
 import net.mangadot.scaffold.ui.container.FullscreenVideo
 import net.mangadot.scaffold.ui.container.ElementPicker
 import net.mangadot.scaffold.ui.container.PageTools
@@ -112,6 +113,7 @@ class QuickBrowserActivity : CosmicActivity() {
     private var appliedScripts: List<Pair<String, Long>>? = null
     private val files = FileChooser(this)
     private val fullscreenVideo = FullscreenVideo(this)
+    private lateinit var findInPage: FindInPageBar
 
     private val atStart: Boolean
         get() = current.url == null
@@ -216,6 +218,7 @@ class QuickBrowserActivity : CosmicActivity() {
         }
 
         setupControls()
+        findInPage = FindInPageBar(this, binding.browserPages) { current.web }
         setupBall()
         observeHistory()
         setupBackNavigation()
@@ -637,6 +640,7 @@ class QuickBrowserActivity : CosmicActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    findInPage.isShowing -> findInPage.hide()
                     assistiveBall.isOpen -> assistiveBall.close()
                     binding.browserHistoryPage.visibility == View.VISIBLE -> hideHistory()
                     fullscreenVideo.isShowing -> fullscreenVideo.exit()
@@ -749,6 +753,7 @@ class QuickBrowserActivity : CosmicActivity() {
         val web = webFor(current)
         val actions = mutableListOf<Pair<String, () -> Unit>>("New tab" to { openNewTab() }, "History" to { showHistory() },
             "Downloads" to { DownloadFiles.showPage(this) })
+        if (!atStart) actions += "Find in page" to { findInPage.show() }
         if (!atStart) actions += "Add to homepage" to {
             // A long page title makes a poor app name; left blank, the sheet names it after the site
             web.url?.let { showAddWebApp(web.title?.takeIf { it.length <= MAX_APP_NAME }.orEmpty(), it) }
