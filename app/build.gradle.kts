@@ -153,7 +153,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.gson)
 
-    // Instrumented tests
+    // Unit & instrumented tests
+    testImplementation(libs.junit)
     androidTestImplementation(libs.room.testing)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)

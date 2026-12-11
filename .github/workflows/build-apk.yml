@@ -71,7 +71,7 @@ jobs:
           SCRAFFOLD_KEY_PASSWORD: ${{ secrets.SCRAFFOLD_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
