@@ -175,9 +175,10 @@ class QuickBrowserActivity : CosmicActivity() {
                 showArrows()
             }
             if (!isWebPage(url) || isSignIn(url)) return
-            tabFor(view)?.url = url
+            val tab = tabFor(view)
+            tab?.url = url
             saveTabs()
-            if (isReload) return
+            if (isReload || tab?.incognito == true) return
             lifecycleScope.launch {
                 history.insert(BrowserHistoryEntity(url, view.title.orEmpty()))
                 history.keepRecent(HISTORY_LIMIT)
@@ -252,15 +253,23 @@ class QuickBrowserActivity : CosmicActivity() {
     private fun webFor(tab: BrowserTab, state: Bundle? = null): DeckWebView {
         tab.web?.let { return it }
         val web = DeckWebView(this)
-        AppProfiles.attach(web, BROWSER_ID)
-        BackgroundMedia.attach(web, "Browser", AppTasks.browserIntent(this))
+        val tabCookies = if (tab.incognito) {
+            AppProfiles.attachIncognito(web)
+        } else {
+            AppProfiles.attach(web, BROWSER_ID)
+            cookies
+        }
+        BackgroundMedia.attach(web, if (tab.incognito) "Incognito" else "Browser", AppTasks.browserIntent(this))
         web.presentAsBrowser()
         web.shield?.enabled = adblock
         configure(web)
+        if (tab.incognito) {
+            web.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        }
         tab.pageZoom = PageZoom(web)
         if (tab.desktop) web.desktopMode = true
         web.webChromeClient = PageChromeClient()
-        WebDownloads.listen(this, web, cookies) { url -> stayOnPage(web, url) }
+        WebDownloads.listen(this, web, tabCookies) { url -> stayOnPage(web, url) }
         web.setOnLongClickListener { showLinkMenu(web) }
         binding.browserPages.addView(web, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         tab.web = web
@@ -313,6 +322,7 @@ class QuickBrowserActivity : CosmicActivity() {
         binding.browserStart.visibility = if (atStart) View.VISIBLE else View.GONE
         binding.browserProgress.visibility = View.INVISIBLE
         binding.browserEtAddress.clearFocus()
+        binding.browserEtAddress.hint = if (tab.incognito) "Incognito: search or enter address" else "Search or enter address"
         binding.browserEtAddress.setText(tab.url.orEmpty())
         if (!atStart) web.requestFocus()
         showTabCount()
@@ -334,8 +344,8 @@ class QuickBrowserActivity : CosmicActivity() {
         binding.browserBtnTabs.text = tabs.size.toString()
     }
 
-    private fun newTab(url: String? = null, opener: BrowserTab? = null): BrowserTab {
-        val tab = BrowserTab(url, "")
+    private fun newTab(url: String? = null, opener: BrowserTab? = null, incognito: Boolean = false): BrowserTab {
+        val tab = BrowserTab(url, "", incognito = incognito || (opener?.incognito == true))
         tab.opener = opener
         tabs.add(if (opener != null) tabs.indexOf(opener) + 1 else tabs.size, tab)
         return tab
@@ -354,6 +364,9 @@ class QuickBrowserActivity : CosmicActivity() {
             web.destroy()
         }
         tab.web = null
+        if (tab.incognito && tabs.none { it.incognito }) {
+            AppProfiles.clearIncognito(this)
+        }
         if (tabs.isEmpty()) newTab()
         if (tab === current) {
             select(tab.opener?.takeIf { it in tabs } ?: tabs[index.coerceAtMost(tabs.size - 1)])
@@ -377,12 +390,14 @@ class QuickBrowserActivity : CosmicActivity() {
             .setTitle("Tabs")
             .setView(ScrollView(this).apply { addView(list) })
             .setNegativeButton("Close", null)
+            .setNeutralButton("Incognito") { _, _ -> openNewTab(incognito = true) }
             .setPositiveButton("New tab") { _, _ -> openNewTab() }
             .showCosmic()
         tabs.forEach { tab ->
             val row = layoutInflater.inflate(R.layout.item_browser_tab, list, false)
             val title = row.findViewById<TextView>(R.id.tab_tv_title)
-            title.text = tab.title.ifEmpty { tab.url?.let { Uri.parse(it).host } ?: "New tab" }
+            val baseTitle = tab.title.ifEmpty { tab.url?.let { Uri.parse(it).host } ?: "New tab" }
+            title.text = if (tab.incognito) "[Incognito] $baseTitle" else baseTitle
             if (tab === current) title.setTextColor(CosmicAccent.color)
             row.findViewById<TextView>(R.id.tab_tv_url).text = tab.url ?: "Start page"
             row.setOnClickListener {
@@ -398,8 +413,9 @@ class QuickBrowserActivity : CosmicActivity() {
         }
     }
 
-    private fun openNewTab() {
-        select(newTab())
+    private fun openNewTab(incognito: Boolean = false) {
+        select(newTab(incognito = incognito))
+        binding.browserEtAddress.hint = if (incognito) "Incognito: search or enter address" else "Search or enter address"
         binding.browserEtAddress.requestFocus()
         getSystemService(InputMethodManager::class.java).showSoftInput(binding.browserEtAddress, 0)
     }
@@ -751,8 +767,12 @@ class QuickBrowserActivity : CosmicActivity() {
 
     private fun showMenu() {
         val web = webFor(current)
-        val actions = mutableListOf<Pair<String, () -> Unit>>("New tab" to { openNewTab() }, "History" to { showHistory() },
-            "Downloads" to { DownloadFiles.showPage(this) })
+        val actions = mutableListOf<Pair<String, () -> Unit>>(
+            "New tab" to { openNewTab() },
+            "New incognito tab" to { openNewTab(incognito = true) },
+            "History" to { showHistory() },
+            "Downloads" to { DownloadFiles.showPage(this) }
+        )
         if (!atStart) actions += "Find in page" to { findInPage.show() }
         if (!atStart) actions += "Add to homepage" to {
             // A long page title makes a poor app name; left blank, the sheet names it after the site
@@ -867,8 +887,11 @@ class QuickBrowserActivity : CosmicActivity() {
         override fun onReceivedTitle(view: WebView, title: String?) {
             val url = view.url ?: return
             if (title.isNullOrEmpty() || !isWebPage(url)) return
-            tabFor(view)?.title = title
-            lifecycleScope.launch { history.updateTitle(url, title) }
+            val tab = tabFor(view)
+            tab?.title = title
+            if (tab?.incognito != true) {
+                lifecycleScope.launch { history.updateTitle(url, title) }
+            }
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
@@ -936,10 +959,12 @@ class QuickBrowserActivity : CosmicActivity() {
     }
 
     override fun onDestroy() {
+        val hadIncognito = tabs.any { it.incognito }
         tabs.forEach {
             it.scriptEngine?.detach()
             it.web?.destroy()
         }
+        if (hadIncognito) AppProfiles.clearIncognito(this)
         super.onDestroy()
     }
 

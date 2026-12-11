@@ -21,6 +21,7 @@ object AppProfiles {
     private const val PREFS_NAME = "scraffold_profiles"
     private const val KEY_PENDING_DELETE = "pending_delete"
     private const val KEY_OWN_LOGIN = "own_login"
+    private const val INCOGNITO_PROFILE = "scraffold_incognito"
 
     /** Whether an app can keep a login of its own on this device. */
     val supported: Boolean
@@ -73,6 +74,30 @@ object AppProfiles {
     fun clearShared() {
         CookieManager.getInstance().removeAllCookies(null)
         WebStorage.getInstance().deleteAllData()
+    }
+
+    /** Attaches an ephemeral incognito WebView profile when MultiProfile is supported. */
+    fun attachIncognito(webView: WebView): CookieManager {
+        (webView as? DeckWebView)?.appId = null
+        if (!supported) return CookieManager.getInstance()
+        val profile = ProfileStore.getInstance().getOrCreateProfile(INCOGNITO_PROFILE)
+        WebViewCompat.setProfile(webView, INCOGNITO_PROFILE)
+        ServiceWorkerBlocker.watch(webView.context, profile, null)
+        return profile.cookieManager
+    }
+
+    /** Clears and deletes the ephemeral incognito profile once its tabs are closed. */
+    fun clearIncognito(context: Context) {
+        if (!supported) return
+        runCatching {
+            val profile = ProfileStore.getInstance().getProfile(INCOGNITO_PROFILE)
+            profile?.cookieManager?.removeAllCookies(null)
+            profile?.webStorage?.deleteAllData()
+            ProfileStore.getInstance().deleteProfile(INCOGNITO_PROFILE)
+        }.onFailure {
+            val pending = prefs(context).getStringSet(KEY_PENDING_DELETE, emptySet()).orEmpty()
+            prefs(context).edit().putStringSet(KEY_PENDING_DELETE, pending + INCOGNITO_PROFILE).apply()
+        }
     }
 
     /** Erases a removed app's own logins and site data. A profile still in use is retried on the next launch. */

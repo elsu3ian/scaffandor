@@ -14,7 +14,7 @@ import org.json.JSONObject
  * tabs stays quick. [url] is where it stands, kept to what's safe to store: null on the start page,
  * and empty for a window its opener is still filling in.
  */
-class BrowserTab(var url: String?, var title: String) {
+class BrowserTab(var url: String?, var title: String, val incognito: Boolean = false) {
     var web: DeckWebView? = null
     var scriptEngine: ScriptEngine? = null
     var opener: BrowserTab? = null
@@ -36,10 +36,13 @@ object BrowserTabStore {
 
     fun save(context: Context, tabs: List<BrowserTab>, selected: Int) {
         val list = JSONArray()
-        tabs.forEach { list.put(JSONObject().put("url", it.url ?: JSONObject.NULL).put("title", it.title).put("desktop", it.desktop)) }
+        val normalTabs = tabs.filterNot { it.incognito }
+        normalTabs.forEach { list.put(JSONObject().put("url", it.url ?: JSONObject.NULL).put("title", it.title).put("desktop", it.desktop)) }
+        val selectedTab = tabs.getOrNull(selected)
+        val savedSelected = normalTabs.indexOf(selectedTab).coerceAtLeast(0)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_TABS, list.toString())
-            .putInt(KEY_SELECTED, selected)
+            .putInt(KEY_SELECTED, savedSelected)
             .apply()
     }
 
