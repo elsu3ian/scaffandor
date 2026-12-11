@@ -1,10 +1,13 @@
 package net.mangadot.scaffold.ui.settings
 
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
@@ -20,6 +23,7 @@ import net.mangadot.scaffold.data.settings.WebAppSettings
 import net.mangadot.scaffold.data.settings.ownSettings
 import net.mangadot.scaffold.data.settings.withSettings
 import net.mangadot.scaffold.databinding.ActivityWebAppSettingsBinding
+import net.mangadot.scaffold.engine.AppIcons
 import net.mangadot.scaffold.engine.AppProfiles
 import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.ui.container.AppTasks
@@ -40,6 +44,24 @@ class WebAppSettingsActivity : CosmicActivity() {
     private val toggleRows = mutableListOf<View>()
     private var ownLogin: MaterialSwitch? = null
     private var useCustomTab: MaterialSwitch? = null
+    private var pickedIcon: Bitmap? = null
+    private var resetIcon = false
+
+    private val pickIconLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val decoded = AppIcons.decode(this@WebAppSettingsActivity, uri)
+            if (decoded == null) {
+                Toast.makeText(this@WebAppSettingsActivity, "Couldn't read that image", Toast.LENGTH_SHORT).show()
+            } else {
+                pickedIcon = decoded
+                resetIcon = false
+                binding.appSettingsIvIcon.setImageBitmap(decoded)
+                binding.appSettingsIvIcon.visibility = View.VISIBLE
+                binding.appSettingsTvMonogram.visibility = View.GONE
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,14 +98,24 @@ class WebAppSettingsActivity : CosmicActivity() {
 
         val appId = intent.getStringExtra(EXTRA_APP_ID)
         if (appId == null) {
-            binding.appSettingsTvUrl.text = "https://*"
+            binding.appSettingsEtUrl.setText("https://*")
+            binding.appSettingsEtUrl.isEnabled = false
             binding.appSettingsEtLabel.setText("All apps")
             binding.appSettingsEtLabel.isEnabled = false
+            binding.appSettingsRowIcon.visibility = View.GONE
             binding.appSettingsRowOverride.visibility = View.GONE
             show(GlobalWebSettingsStore.load(this))
         } else {
             if (AppProfiles.supported) addOwnLoginToggle(appId)
             addCustomTabToggle(appId)
+            binding.appSettingsBtnChangeIcon.setOnClickListener { pickIconLauncher.launch("image/*") }
+            binding.appSettingsBtnResetIcon.setOnClickListener {
+                pickedIcon = null
+                resetIcon = true
+                binding.appSettingsIvIcon.visibility = View.GONE
+                binding.appSettingsTvMonogram.visibility = View.VISIBLE
+                Toast.makeText(this, "Icon will reset when saved", Toast.LENGTH_SHORT).show()
+            }
             lifecycleScope.launch {
                 val loaded = repository.getWebAppById(appId).firstOrNull()
                 if (loaded == null) {
@@ -91,8 +123,10 @@ class WebAppSettingsActivity : CosmicActivity() {
                     return@launch
                 }
                 app = loaded
-                binding.appSettingsTvUrl.text = loaded.url
+                binding.appSettingsEtUrl.setText(loaded.url)
                 binding.appSettingsEtLabel.setText(loaded.name)
+                binding.appSettingsTvMonogram.text = loaded.name.take(2).uppercase().ifEmpty { "SC" }
+                AppIcons.bind(binding.appSettingsIvIcon, binding.appSettingsTvMonogram, loaded)
                 binding.appSettingsSwitchOverride.isChecked = loaded.overrideGlobal
                 show(if (loaded.overrideGlobal) loaded.ownSettings() else GlobalWebSettingsStore.load(this@WebAppSettingsActivity))
             }
@@ -204,6 +238,14 @@ class WebAppSettingsActivity : CosmicActivity() {
             finish()
             return
         }
+        val rawUrl = binding.appSettingsEtUrl.text.toString().trim()
+        val normalizedUrl = normalizeUrl(rawUrl)
+        if (normalizedUrl == null) {
+            Toast.makeText(this, "Please enter a valid http:// or https:// address", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val urlChanged = normalizedUrl != existing.url
+
         ownLogin?.let { AppProfiles.setKeepsOwnLogin(this, existing.id, it.isChecked) }
         useCustomTab?.let { switch ->
             CustomTabLauncher.setUsesCustomTab(this, existing.id, switch.isChecked)
@@ -211,14 +253,39 @@ class WebAppSettingsActivity : CosmicActivity() {
         }
         val label = binding.appSettingsEtLabel.text.toString().trim().ifEmpty { existing.name }
         val override = binding.appSettingsSwitchOverride.isChecked
-        val updated = existing.copy(name = label, overrideGlobal = override).let {
-            if (override) it.withSettings(current()) else it
-        }
         lifecycleScope.launch {
+            val newIconUrl = when {
+                pickedIcon != null -> AppIcons.save(this@WebAppSettingsActivity, existing.id, pickedIcon!!, custom = true)
+                resetIcon -> {
+                    AppIcons.delete(this@WebAppSettingsActivity, existing.id)
+                    null
+                }
+                else -> existing.iconUrl
+            }
+            var updated = existing.copy(
+                name = label,
+                url = normalizedUrl,
+                iconUrl = newIconUrl,
+                startUrl = if (urlChanged) null else existing.startUrl,
+                scope = if (urlChanged) null else existing.scope,
+                overrideGlobal = override
+            ).let {
+                if (override) it.withSettings(current()) else it
+            }
             repository.updateWebApp(updated)
+            if (urlChanged) AppTasks.restart(this@WebAppSettingsActivity, existing.id)
             Toast.makeText(this@WebAppSettingsActivity, "Saved ${updated.name} settings", Toast.LENGTH_SHORT).show()
             finish()
         }
+    }
+
+    private fun normalizeUrl(raw: String): String? {
+        if (raw.isEmpty()) return null
+        val withScheme = if (raw.contains("://")) raw else "https://$raw"
+        val parsed = runCatching { Uri.parse(withScheme) }.getOrNull() ?: return null
+        val scheme = parsed.scheme?.lowercase()
+        if ((scheme != "http" && scheme != "https") || parsed.host.isNullOrBlank()) return null
+        return withScheme
     }
 
     companion object {

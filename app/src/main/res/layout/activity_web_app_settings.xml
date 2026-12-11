@@ -72,14 +72,24 @@
                 android:layout_marginTop="8dp">
 
                 <TextView
-                    android:id="@+id/app_settings_tv_url"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:text="Address"
+                    android:textColor="@color/text_muted"
+                    android:textSize="10sp" />
+
+                <EditText
+                    android:id="@+id/app_settings_et_url"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@null"
+                    android:layout_marginTop="4dp"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp"
                     android:fontFamily="monospace"
-                    android:maxLines="1"
-                    android:ellipsize="middle" />
+                    android:singleLine="true"
+                    android:importantForAutofill="no"
+                    android:inputType="textUri" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -101,6 +111,67 @@
                     android:singleLine="true"
                     android:importantForAutofill="no"
                     android:inputType="text" />
+
+                <LinearLayout
+                    android:id="@+id/app_settings_row_icon"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_squircle_emerald">
+
+                        <TextView
+                            android:id="@+id/app_settings_tv_monogram"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:text="SC"
+                            android:textColor="@color/accent_emerald"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/app_settings_iv_icon"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:visibility="gone"
+                            android:contentDescription="App icon" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/app_settings_btn_change_icon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="6dp"
+                        android:background="@drawable/bg_card_solid"
+                        android:text="Change icon"
+                        android:textColor="@color/accent_emerald"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/app_settings_btn_reset_icon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="6dp"
+                        android:text="Reset"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
