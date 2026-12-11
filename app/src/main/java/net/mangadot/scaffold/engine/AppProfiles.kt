@@ -40,6 +40,15 @@ object AppProfiles {
         prefs(context).edit().putStringSet(KEY_OWN_LOGIN, if (own) apps + appId else apps - appId).apply()
     }
 
+    fun allOwnLogin(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_OWN_LOGIN, emptySet()).orEmpty().toSet()
+
+    fun restoreOwnLogin(context: Context, appIds: Collection<String>) {
+        if (appIds.isEmpty()) return
+        val next = allOwnLogin(context) + appIds
+        prefs(context).edit().putStringSet(KEY_OWN_LOGIN, next).apply()
+    }
+
     // Null for the shared set, which is the WebView's default profile
     private fun ownProfile(context: Context, appId: String?): String? {
         if (!supported || appId.isNullOrEmpty() || !keepsOwnLogin(context, appId)) return null

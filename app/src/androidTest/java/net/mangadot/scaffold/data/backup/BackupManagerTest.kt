@@ -10,6 +10,10 @@ import net.mangadot.scaffold.data.db.entity.ScriptEntity
 import net.mangadot.scaffold.data.db.entity.ScriptStorageEntity
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
 import net.mangadot.scaffold.data.repository.ScriptRepository
+import net.mangadot.scaffold.engine.AppProfiles
+import net.mangadot.scaffold.engine.CustomTabLauncher
+import net.mangadot.scaffold.engine.ShieldSites
+import net.mangadot.scaffold.engine.UserRules
 import net.mangadot.scaffold.engine.userscript.ScriptInstaller
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -97,6 +101,33 @@ class BackupManagerTest {
         assertTrue(HISTORY_URL in urls)
         assertFalse(HOSTILE_URL in urls)
         db.browserHistoryDao().clear()
+    }
+
+    @Test
+    fun restoresFiltersShieldCustomTabAndOwnLogin() = runBlocking {
+        val backup = BackupManager.BackupFile(
+            version = 2,
+            userFilters = "example.com##.banner",
+            shieldOffSites = listOf("backup-test.example"),
+            customTabBrowser = CustomTabLauncher.Browser.BRAVE.id,
+            customTabApps = listOf(APP_ID, "../../bad-id"),
+            ownLoginApps = listOf(APP_ID, "../escape")
+        )
+
+        manager.restore(backup)
+
+        assertTrue(UserRules.load(context).contains("example.com##.banner"))
+        assertTrue(ShieldSites.isOff(context, "backup-test.example"))
+        assertEquals(CustomTabLauncher.Browser.BRAVE, CustomTabLauncher.preferredBrowser(context))
+        assertTrue(CustomTabLauncher.usesCustomTab(context, APP_ID))
+        assertFalse(CustomTabLauncher.usesCustomTab(context, "../../bad-id"))
+        assertTrue(AppProfiles.keepsOwnLogin(context, APP_ID))
+        assertFalse(AppProfiles.keepsOwnLogin(context, "../escape"))
+
+        // Clean up test prefs
+        ShieldSites.setOff(context, "backup-test.example", false)
+        CustomTabLauncher.forgetApp(context, APP_ID)
+        AppProfiles.setKeepsOwnLogin(context, APP_ID, false)
     }
 
     @Test

@@ -35,6 +35,18 @@ object ShieldSites {
         }
     }
 
+    fun allOff(context: Context): Set<String> = load(context)
+
+    fun restoreOff(context: Context, sites: Collection<String>) {
+        val cleaned = sites.map(::site).filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return
+        synchronized(this) {
+            val next = load(context) + cleaned
+            off = next
+            prefs(context).edit().putStringSet(KEY_OFF, next).apply()
+        }
+    }
+
     private fun load(context: Context): Set<String> {
         off?.let { return it }
         return synchronized(this) {

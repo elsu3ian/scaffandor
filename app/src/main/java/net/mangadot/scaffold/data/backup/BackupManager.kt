@@ -14,7 +14,12 @@ import net.mangadot.scaffold.data.db.entity.BrowserHistoryEntity
 import net.mangadot.scaffold.data.db.entity.ScriptEntity
 import net.mangadot.scaffold.data.db.entity.ScriptStorageEntity
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
+import net.mangadot.scaffold.engine.AdBlockEngine
 import net.mangadot.scaffold.engine.AppIcons
+import net.mangadot.scaffold.engine.AppProfiles
+import net.mangadot.scaffold.engine.CustomTabLauncher
+import net.mangadot.scaffold.engine.ShieldSites
+import net.mangadot.scaffold.engine.UserRules
 import net.mangadot.scaffold.engine.userscript.ScriptInstaller
 import java.io.File
 import java.io.IOException
@@ -37,7 +42,13 @@ class BackupManager(private val context: Context) {
         @SerializedName("icons") val icons: Map<String, String> = emptyMap(),
         // Preference file, then key, then a boolean or int value
         @SerializedName("settings") val settings: Map<String, Map<String, Any>> = emptyMap(),
-        @SerializedName("browserHistory") val browserHistory: List<BrowserHistoryEntity> = emptyList()
+        @SerializedName("browserHistory") val browserHistory: List<BrowserHistoryEntity> = emptyList(),
+        // v2 fields: nullable for backwards compatibility when reading v1 JSON via Gson
+        @SerializedName("userFilters") val userFilters: String? = null,
+        @SerializedName("shieldOffSites") val shieldOffSites: List<String>? = null,
+        @SerializedName("customTabBrowser") val customTabBrowser: String? = null,
+        @SerializedName("customTabApps") val customTabApps: List<String>? = null,
+        @SerializedName("ownLoginApps") val ownLoginApps: List<String>? = null
     )
 
     data class Summary(val apps: Int, val scripts: Int)
@@ -63,7 +74,12 @@ class BackupManager(private val context: Context) {
                     .filterValues { it is Boolean || it is Int }
                     .mapValues { it.value as Any }
             },
-            browserHistory = db.browserHistoryDao().getAll()
+            browserHistory = db.browserHistoryDao().getAll(),
+            userFilters = UserRules.load(context),
+            shieldOffSites = ShieldSites.allOff(context).sorted(),
+            customTabBrowser = CustomTabLauncher.preferredBrowser(context).id,
+            customTabApps = CustomTabLauncher.allCustomTabApps(context).sorted(),
+            ownLoginApps = AppProfiles.allOwnLogin(context).sorted()
         )
         val stream = context.contentResolver.openOutputStream(target) ?: throw IOException("Couldn't open that file")
         stream.bufferedWriter().use { gson.toJson(backup, it) }
@@ -123,6 +139,18 @@ class BackupManager(private val context: Context) {
             }
             editor.apply()
         }
+        backup.userFilters?.takeIf { it.isNotBlank() }?.let { filters ->
+            UserRules.save(context, filters)
+            AdBlockEngine.getInstance(context).userRulesChanged {}
+        }
+        backup.shieldOffSites?.let { ShieldSites.restoreOff(context, it) }
+        CustomTabLauncher.restorePreferredBrowser(context, backup.customTabBrowser)
+        backup.customTabApps?.filter { SAFE_NAME.matches(it) }?.let {
+            CustomTabLauncher.restoreCustomTabApps(context, it)
+        }
+        backup.ownLoginApps?.filter { SAFE_NAME.matches(it) }?.let {
+            AppProfiles.restoreOwnLogin(context, it)
+        }
         Summary(restored.size, scripts.size)
     }
 
@@ -131,7 +159,7 @@ class BackupManager(private val context: Context) {
 
     private companion object {
         const val FORMAT = "scraffold-backup"
-        const val VERSION = 1
+        const val VERSION = 2
         val SAFE_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$")
         val WEB_ADDRESS = Regex("^https?://", RegexOption.IGNORE_CASE)
         val SETTINGS_FILES = listOf("scraffold_global_prefs", "scraffold_web_defaults", "scraffold_cosmic", "scraffold_text_zoom", "scraffold_shelf", "scraffold_page_zoom")

@@ -68,6 +68,20 @@ object CustomTabLauncher {
 
     fun forgetApp(context: Context, appId: String) = setUsesCustomTab(context, appId, false)
 
+    fun allCustomTabApps(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_APPS, emptySet()).orEmpty().toSet()
+
+    fun restoreCustomTabApps(context: Context, appIds: Collection<String>) {
+        if (appIds.isEmpty()) return
+        val next = allCustomTabApps(context) + appIds
+        prefs(context).edit().putStringSet(KEY_APPS, next).apply()
+    }
+
+    fun restorePreferredBrowser(context: Context, id: String?) {
+        val match = Browser.entries.firstOrNull { it.id == id } ?: return
+        setPreferredBrowser(context, match)
+    }
+
     fun forgetAllApps(context: Context) {
         prefs(context).edit().remove(KEY_APPS).apply()
     }
