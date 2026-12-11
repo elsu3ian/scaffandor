@@ -21,7 +21,18 @@ class BackgroundMedia private constructor(
 ) {
 
     private val playingFrames = HashMap<String, JavaScriptReplyProxy>()
+    private val pendingPings = HashSet<String>()
     private var lastFrame: JavaScriptReplyProxy? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val evictUnresponsive = Runnable {
+        if (pendingPings.isEmpty()) return@Runnable
+        var removed = false
+        pendingPings.forEach { id ->
+            if (playingFrames.remove(id) != null) removed = true
+        }
+        pendingPings.clear()
+        if (removed) MediaPlaybackService.onChanged(webView.context, this, ended = playingFrames.isEmpty())
+    }
 
     val isPlaying: Boolean
         get() = playingFrames.isNotEmpty()
@@ -69,15 +80,21 @@ class BackgroundMedia private constructor(
                 rate = position.optDouble("rate", 1.0).toFloat().takeIf { it > 0f } ?: 1f
                 MediaPlaybackService.onPosition(this)
             }
+            message.startsWith(PONG) -> {
+                pendingPings.remove(message.removePrefix(PONG))
+            }
             else -> {
                 val id = message.substringBefore(' ')
+                val ended = message.endsWith(" end")
                 if (message.endsWith(" 1")) {
                     playingFrames[id] = frame
+                    pendingPings.remove(id)
                     lastFrame = frame
                 } else {
                     playingFrames.remove(id)
+                    pendingPings.remove(id)
                 }
-                MediaPlaybackService.onChanged(webView.context, this)
+                MediaPlaybackService.onChanged(webView.context, this, ended = ended && playingFrames.isEmpty())
             }
         }
     }
@@ -98,6 +115,34 @@ class BackgroundMedia private constructor(
 
     fun seekTo(ms: Long) = lastFrame?.let { send(it, "seek ${ms / 1000.0}") }
 
+    /** Probes active frames so detached iframes that skipped pagehide cannot pin playback forever. */
+    fun probeAlive() {
+        if (playingFrames.isEmpty()) return
+        mainHandler.removeCallbacks(evictUnresponsive)
+        pendingPings.clear()
+        var removedAny = false
+        for ((id, frame) in playingFrames.entries.toList()) {
+            val sent = runCatching { frame.postMessage("ping") }.isSuccess
+            if (!sent) {
+                playingFrames.remove(id)
+                removedAny = true
+            } else {
+                pendingPings.add(id)
+            }
+        }
+        if (removedAny && playingFrames.isEmpty()) {
+            pendingPings.clear()
+            MediaPlaybackService.onChanged(webView.context, this, ended = true)
+        } else if (pendingPings.isNotEmpty()) {
+            mainHandler.postDelayed(evictUnresponsive, PING_TIMEOUT_MS)
+        }
+    }
+
+    fun cancelProbe() {
+        mainHandler.removeCallbacks(evictUnresponsive)
+        pendingPings.clear()
+    }
+
     private fun send(frame: JavaScriptReplyProxy, command: String) {
         // The frame may be gone by now, and then there is nothing left to tell
         runCatching { frame.postMessage(command) }
@@ -107,6 +152,8 @@ class BackgroundMedia private constructor(
         private const val PORT = "scraffoldMedia"
         private const val META = "meta "
         private const val POSITION = "pos "
+        private const val PONG = "pong "
+        private const val PING_TIMEOUT_MS = 5000L
 
         @SuppressLint("RequiresFeature")
         fun attach(webView: DeckWebView, appName: String, reopen: Intent) {
@@ -245,29 +292,45 @@ class BackgroundMedia private constructor(
                 }));
               }
 
-              // Sites fill these in a moment after playing starts, and change them for the next track
+              // Sites fill these in a moment after playing starts, and change them for the next track.
+              // Only poll while audible media is actively playing so idle frames stay asleep.
               var ticks = 0;
-              setInterval(function () {
-                if (!reported) return;
-                describe();
-                if (++ticks % 5 === 0) position();
-              }, 2000);
+              var poll = 0;
+              function startPolling() {
+                if (poll) return;
+                ticks = 0;
+                poll = setInterval(function () {
+                  if (!reported) { stopPolling(); return; }
+                  describe();
+                  if (++ticks % 5 === 0) position();
+                }, 2000);
+              }
+              function stopPolling() {
+                if (!poll) return;
+                clearInterval(poll);
+                poll = 0;
+              }
 
-              function report() {
+              function report(ended) {
                 var audible = false;
                 live.forEach(function (el) {
                   if (el.paused || el.ended) { live.delete(el); return; }
                   if (!el.muted && el.volume > 0) { audible = true; last = el; }
                 });
-                if (audible) describe();
+                if (audible) {
+                  describe();
+                  startPolling();
+                } else {
+                  stopPolling();
+                }
                 if (audible !== reported) {
                   reported = audible;
-                  port.postMessage(id + (audible ? ' 1' : ' 0'));
+                  port.postMessage(id + (audible ? ' 1' : (ended ? ' end' : ' 0')));
                 }
               }
               function update(event) {
                 if (!event.target.paused) live.add(event.target);
-                report();
+                report(event.type === 'ended');
                 if (event.target === last) position();
               }
               function watch(el) {
@@ -291,10 +354,13 @@ class BackgroundMedia private constructor(
                 }
               }, true);
 
-              window.addEventListener('pagehide', function () {
+              function clearOnLeave() {
                 live.clear();
-                report();
-              });
+                stopPolling();
+                report(true);
+              }
+              window.addEventListener('pagehide', clearOnLeave);
+              window.addEventListener('unload', clearOnLeave);
 
               // The buttons on the notification: the site's own where it has them, the media itself otherwise
               function jump(by) {
@@ -304,7 +370,8 @@ class BackgroundMedia private constructor(
               }
               port.onmessage = function (event) {
                 var command = String(event.data);
-                if (command === 'pause') live.forEach(function (el) { el.pause(); });
+                if (command === 'ping') { if (reported) port.postMessage('$PONG' + id); }
+                else if (command === 'pause') live.forEach(function (el) { el.pause(); });
                 else if (command === 'play' && last) last.play();
                 else if (command === 'previous') { if (!act('previoustrack')) jump(-10); }
                 else if (command === 'next') { if (!act('nexttrack')) jump(10); }

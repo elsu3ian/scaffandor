@@ -116,6 +116,7 @@ class MediaPlaybackService : Service() {
         updateAudioFocus(false)
         running = null
         session.release()
+        WebLifecycle.onKeepRunningChanged()
         super.onDestroy()
     }
 
@@ -265,14 +266,26 @@ class MediaPlaybackService : Service() {
         // " - YouTube", " | Spotify" and the like at the end of a page title
         private val SITE_SUFFIX = Regex("""\s+[-|\u2013\u2014\u00B7]\s+([^-|\u2013\u2014\u00B7]+)$""")
 
-        // A notification left paused shouldn't sit there for good
-        private val PAUSED_LIMIT_MS = TimeUnit.MINUTES.toMillis(10)
+        // A notification left paused shouldn't pin a foreground service and WebView renderer for long
+        internal val PAUSED_LIMIT_MS = TimeUnit.SECONDS.toMillis(90)
+        private val PROBE_INTERVAL_MS = TimeUnit.SECONDS.toMillis(60)
 
         // WebView reports on the main thread, and everything here stays on it
         private var current: BackgroundMedia? = null
         private var running: MediaPlaybackService? = null
-        private val handler = Handler(Looper.getMainLooper())
+        private val handler by lazy { Handler(Looper.getMainLooper()) }
         private val closeWhenIdle = Runnable { close() }
+        private val probePlaying = object : Runnable {
+            override fun run() {
+                val active = current ?: return
+                if (!active.isPlaying) return
+                if (!active.webView.isOnScreen) active.probeAlive()
+                handler.postDelayed(this, PROBE_INTERVAL_MS)
+            }
+        }
+
+        val isActive: Boolean
+            get() = current != null
 
         // The page's cover for what's playing now, fetched once per address
         private var cover: Bitmap? = null
@@ -306,12 +319,13 @@ class MediaPlaybackService : Service() {
             running?.refresh()
         }
 
-        fun onChanged(context: Context, media: BackgroundMedia) {
+        fun onChanged(context: Context, media: BackgroundMedia, ended: Boolean = false) {
             handler.removeCallbacks(closeWhenIdle)
             when {
                 media.isPlaying -> {
                     if (current !== media) {
                         current?.let {
+                            it.cancelProbe()
                             it.pause()
                             it.webView.keepRunningHidden = false
                         }
@@ -322,11 +336,14 @@ class MediaPlaybackService : Service() {
                         onMetadata(media)
                     }
                     media.webView.keepRunningHidden = true
+                    handler.removeCallbacks(probePlaying)
+                    handler.postDelayed(probePlaying, PROBE_INTERVAL_MS)
                     start(context.applicationContext)
                 }
                 current !== media -> return
-                media.webView.isOnScreen -> close()
+                media.webView.isOnScreen || ended -> close()
                 else -> {
+                    handler.removeCallbacks(probePlaying)
                     running?.refresh()
                     handler.postDelayed(closeWhenIdle, PAUSED_LIMIT_MS)
                 }
@@ -357,7 +374,9 @@ class MediaPlaybackService : Service() {
 
         private fun close() {
             handler.removeCallbacks(closeWhenIdle)
+            handler.removeCallbacks(probePlaying)
             current?.let {
+                it.cancelProbe()
                 it.pause()
                 it.webView.keepRunningHidden = false
             }
@@ -365,6 +384,7 @@ class MediaPlaybackService : Service() {
             cover = null
             coverUrl = ""
             running?.stopSelf()
+            WebLifecycle.onKeepRunningChanged()
         }
     }
 }

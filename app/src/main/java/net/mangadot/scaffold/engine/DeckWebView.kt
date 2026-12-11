@@ -42,6 +42,7 @@ class DeckWebView @JvmOverloads constructor(
             setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, !value)
             applyVisibility()
             if (!value) super.onVisibilityChanged(this, visibility)
+            WebLifecycle.onKeepRunningChanged()
         }
 
     /**
@@ -382,13 +383,14 @@ class DeckWebView @JvmOverloads constructor(
 
     init {
         configureEngine()
+        WebLifecycle.register(this)
         ServiceWorkerBlocker.watch(context, null, null)
     }
 
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
     private fun configureEngine() {
-        // Enforce hardware acceleration
-        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // Hardware acceleration is already enabled on the application manifest;
+        // forcing LAYER_TYPE_HARDWARE on a WebView allocates an extra GPU FBO layer.
         isScrollbarFadingEnabled = true
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
@@ -498,6 +500,7 @@ class DeckWebView @JvmOverloads constructor(
     }
 
     override fun destroy() {
+        WebLifecycle.unregister(this)
         // A file the page was still writing can't be finished now
         files?.pageStarted()
         media?.let(MediaPlaybackService::onEnded)

@@ -828,6 +828,7 @@ class QuickBrowserActivity : CosmicActivity() {
         } else {
             tab.heldPopup = tapped
             web.visibility = View.GONE
+            web.onPause()
             showTabCount()
         }
         (resultMsg.obj as WebView.WebViewTransport).webView = web
