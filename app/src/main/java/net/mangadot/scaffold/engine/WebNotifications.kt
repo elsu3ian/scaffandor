@@ -158,9 +158,11 @@ class WebNotifications private constructor(
             webView.addJavascriptInterface(instance, BRIDGE_NAME)
             val js = """
                 (function() {
+                  ${CheckPage.SCRIPT}
                   var bridge = window.$BRIDGE_NAME;
                   if (!bridge) return;
                   try { delete window.$BRIDGE_NAME; } catch (_) {}
+                  if (onCheckPage(window)) return;
                   var token = ${JSONObject.quote(instance.token)};
                   function ScraffoldNotification(title, options) {
                     options = options || {};

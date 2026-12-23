@@ -67,6 +67,8 @@ object AppStyling {
         val encoded = JSONObject.quote(css)
         val js = """
             (function() {
+              ${CheckPage.SCRIPT}
+              if (onCheckPage(window)) return;
               var css = $encoded;
               function inject() {
                 if (document.getElementById('__scraffold_custom_css')) return;

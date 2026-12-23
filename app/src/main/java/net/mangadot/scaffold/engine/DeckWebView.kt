@@ -15,6 +15,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import net.mangadot.scaffold.data.settings.WebAppSettings
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Custom hardware-accelerated Chromium WebView tailored for high-density PWA execution.
@@ -71,6 +72,10 @@ class DeckWebView @JvmOverloads constructor(
     @Volatile
     private var pageHost = ""
 
+    // Which page load the check was last seen on, since one check fetches several of its scripts
+    private val pagesStarted = AtomicInteger()
+    private val checkSeenOn = AtomicInteger(-1)
+
     /** Safe to read from background threads (e.g. userscript @connect self checks). */
     val currentPageHost: String
         get() = pageHost
@@ -96,6 +101,7 @@ class DeckWebView @JvmOverloads constructor(
      */
     fun pageStarted(url: String) {
         files?.pageStarted()
+        pagesStarted.incrementAndGet()
         if (beforeNavigation(url)) {
             stopLoading()
             reload()
@@ -105,6 +111,8 @@ class DeckWebView @JvmOverloads constructor(
     /** Call from shouldInterceptRequest: notices Cloudflare's check turning desktop mode away. */
     fun watchRequest(request: android.webkit.WebResourceRequest) {
         if (!presentedDesktop || !DesktopFallback.isCheck(request.url)) return
+        val page = pagesStarted.get()
+        if (checkSeenOn.getAndSet(page) == page) return
         // The page's site is the one to switch, where the check is in a frame from somewhere else
         val host = pageHost.ifEmpty { request.url.host.orEmpty() }
         if (host.isEmpty()) return
@@ -119,7 +127,7 @@ class DeckWebView @JvmOverloads constructor(
     @SuppressLint("RequiresFeature")
     private fun widen(site: String) {
         if (site.isEmpty() || site in widened || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        val script = WIDE_SCRIPT.replace("@WIDTH@", DesktopFallback.WIDE_LAYOUT.toString())
+        val script = WIDE_SCRIPT.replace("@CHECK@", CheckPage.SCRIPT).replace("@WIDTH@", DesktopFallback.WIDE_LAYOUT.toString())
         widened[site] = WebViewCompat.addDocumentStartJavaScript(this, script, setOf("https://$site", "https://*.$site"))
     }
 
@@ -314,6 +322,8 @@ class DeckWebView @JvmOverloads constructor(
         // Sets the page's viewport to a desktop's width, and keeps it there when the page changes it
         private const val WIDE_SCRIPT = """
 (function () {
+  @CHECK@
+  if (onCheckPage(window)) return;
   // Zoomed out to fit, as a desktop site opens on a phone
   var wide = 'width=@WIDTH@, initial-scale=' + Math.min(1, screen.width / @WIDTH@).toFixed(3);
   function fix(meta) { if (meta.getAttribute('content') !== wide) meta.setAttribute('content', wide); }

@@ -493,13 +493,11 @@ class PageShield private constructor(
         // Generic rules name ad classes and ids found anywhere, so those are gathered as the page grows
         private fun script(name: String, token: String) = """
 (function () {
-  var host = (location.hostname || '').toLowerCase();
-  var path = location.pathname || '';
-  if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com') ||
-      path.indexOf('/cdn-cgi/challenge-platform/') === 0 || path.indexOf('/cdn-cgi/turnstile/') === 0) return;
+  ${CheckPage.SCRIPT}
   var shield = window.$name;
   if (!shield) return;
   try { delete window.$name; } catch (e) {}
+  if (onCheckPage(window)) return;
   var token = ${JSONObject.quote(token)};
   var url = location.href;
   if (!/^https?:/.test(url)) return;

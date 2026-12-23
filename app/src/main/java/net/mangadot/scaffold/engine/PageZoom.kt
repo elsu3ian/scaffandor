@@ -28,7 +28,8 @@ class PageZoom(private val webView: WebView) {
 
     private fun script(percent: Int) = """
         (function () {
-          if (window.top !== window) return;
+          ${CheckPage.SCRIPT}
+          if (window.top !== window || onCheckPage(window)) return;
           window.__scraffoldPageZoom = $percent;
           if (!window.__scraffoldApplyZoom) {
             window.__scraffoldApplyZoom = function () {

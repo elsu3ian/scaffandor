@@ -186,9 +186,11 @@ class WebContainerActivity : CosmicActivity() {
                 // Keeps a fresh login safe even if the app is killed before it next pauses
                 cookies.flush()
                 rememberPage()
-                identity.upgradeIcon()
                 appLook.hideSplash()
-                identity.readManifest { merged ->
+                // The check isn't the site: it has no icon or manifest to read, and is best left alone
+                val ownPage = !webViewClient.showingCheck
+                if (ownPage) identity.upgradeIcon()
+                if (ownPage) identity.readManifest { merged ->
                     appliedSettings?.let { webViewClient.updateWebApp(merged, it) }
                     appLook.apply(merged, showSplash = false)
                 }

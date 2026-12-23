@@ -151,6 +151,8 @@ class ScriptEngine(
         val arguments = GM_NAMES.joinToString(", ") { "__api.$it" }
         return """
 (function () {
+${CheckPage.SCRIPT}
+if (onCheckPage(window)) { try { delete window.${GmBridge.INTERFACE_NAME}; } catch (e) {} return; }
 $runtime
 __sfboot($config, function (__api) {
   (function ($names) {

@@ -175,13 +175,11 @@ class BackgroundMedia private constructor(
         // Only media that can be heard counts, or every silent preview and video banner would raise a notification
         private val SCRIPT = """
             (function () {
-              var host = (location.hostname || '').toLowerCase();
-              var path = location.pathname || '';
-              if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com') ||
-                  path.indexOf('/cdn-cgi/challenge-platform/') === 0 || path.indexOf('/cdn-cgi/turnstile/') === 0) return;
-
+              ${CheckPage.SCRIPT}
               var port = window.$PORT;
-              if (!port || port.__seen) return;
+              // Out of the page's sight; the reference kept here goes on working
+              try { delete window.$PORT; } catch (e) {}
+              if (!port || port.__seen || onCheckPage(window)) return;
               try { Object.defineProperty(port, '__seen', { value: true }); } catch (e) {}
 
               var id = Math.random().toString(36).slice(2);

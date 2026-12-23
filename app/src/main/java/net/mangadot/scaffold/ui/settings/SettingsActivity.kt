@@ -270,7 +270,7 @@ class SettingsActivity : CosmicActivity() {
         }
         val sites = DesktopFallback.sites(this).size
         binding.settingsTvDesktopCheck.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
-        binding.settingsTvDesktopCheckNote.text = "Cloudflare's \"Verify you are human\" check never accepts desktop mode from an app. " +
+        binding.settingsTvDesktopCheckNote.text = "What to do when Cloudflare's \"Verify you are human\" check keeps coming back in desktop mode. " +
             when (sites) {
                 0 -> "No sites use the mobile version yet."
                 1 -> "1 site uses the mobile version."

@@ -45,6 +45,10 @@ class DeckWebViewClient(
     @Volatile
     private var cfBlockedHost: String? = null
 
+    /** Whether the page that just loaded is Cloudflare's check standing in front of the site. */
+    var showingCheck = false
+        private set
+
     fun updateWebApp(updated: WebAppEntity, webSettings: WebAppSettings) {
         this.webApp = updated
         this.settings = webSettings
@@ -167,6 +171,11 @@ class DeckWebViewClient(
         errorResponse: WebResourceResponse
     ) {
         super.onReceivedHttpError(view, request, errorResponse)
+        if (request.isForMainFrame && errorResponse.responseHeaders.orEmpty()
+                .any { it.key.equals("cf-mitigated", ignoreCase = true) && it.value.equals("challenge", ignoreCase = true) }
+        ) {
+            showingCheck = true
+        }
         if (request.isForMainFrame && errorResponse.statusCode == 403) {
             val server = errorResponse.responseHeaders?.entries
                 ?.firstOrNull { it.key.equals("server", ignoreCase = true) }?.value.orEmpty()
@@ -191,6 +200,7 @@ class DeckWebViewClient(
         scriptEngine.onPageFinished(view)
 
         onPageFinishedCallback?.invoke(url)
+        showingCheck = false
         val title = view.title
         checkCloudflareBlock(view, title, url)
         if (cfBlockedHost != null && !title.isNullOrEmpty()) {

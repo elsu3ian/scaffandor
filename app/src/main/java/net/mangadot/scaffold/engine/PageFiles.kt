@@ -414,13 +414,11 @@ class PageFiles private constructor(
 
         private fun script(name: String, token: String, event: String, pickEvent: String) = """
 (function () {
-  var host = (location.hostname || '').toLowerCase();
-  var path = location.pathname || '';
-  if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com') ||
-      path.indexOf('/cdn-cgi/challenge-platform/') === 0 || path.indexOf('/cdn-cgi/turnstile/') === 0) return;
+  ${CheckPage.SCRIPT}
   var bridge = window[${JSONObject.quote(name)}];
   if (!bridge) return;
   try { delete window[${JSONObject.quote(name)}]; } catch (e) {}
+  if (onCheckPage(window)) return;
   var token = ${JSONObject.quote(token)};
   var STEP = 2097152, KEEP = 60000, NAMES = 50, MAX_MADE = 20;
   var made = new Map(), names = new Map(), picks = new Map();

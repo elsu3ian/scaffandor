@@ -3,6 +3,7 @@ package net.mangadot.scaffold.engine
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.Toast
@@ -15,10 +16,10 @@ import net.mangadot.scaffold.ui.theme.dialogField
 import net.mangadot.scaffold.ui.theme.showCosmic
 
 /**
- * Cloudflare's "Verify you are human" check never lets desktop mode through: WebView names the app in
- * a header on every request, which no desktop browser does, and nothing an app can do takes it off.
- * The same check passes Chrome on a phone, so a site whose check turns up in desktop mode can be given
- * the phone's identity instead, still laid out wide.
+ * Cloudflare's "Verify you are human" check lets desktop mode through on some sites and asks again and
+ * again on others: WebView names the app in a header on every request, which no desktop browser does,
+ * and nothing an app can do takes it off. A site whose check keeps coming back in desktop mode can be
+ * given the phone's identity instead, still laid out wide.
  */
 object DesktopFallback {
 
@@ -35,6 +36,21 @@ object DesktopFallback {
     // Sites already asked about this time the app is open, so a check reloading itself doesn't ask again
     private val askedNow = HashSet<String>()
     private var showing: AlertDialog? = null
+
+    // When each site's check turned up. One or two in a row is a check doing its work, and may well pass
+    private const val LOOP_CHECKS = 3
+    private const val LOOP_MS = 2 * 60 * 1000L
+    private val checks = HashMap<String, ArrayDeque<Long>>()
+
+    /** Notes a check on [site] at [now], and says whether it keeps coming back. */
+    internal fun isLooping(site: String, now: Long): Boolean {
+        val times = checks.getOrPut(site) { ArrayDeque() }
+        times.addLast(now)
+        while (now - times.first() > LOOP_MS) times.removeFirst()
+        if (times.size < LOOP_CHECKS) return false
+        checks.remove(site)
+        return true
+    }
 
     fun answer(context: Context): Int = prefs(context).getInt(KEY_ANSWER, ASK)
 
@@ -70,15 +86,16 @@ object DesktopFallback {
         return path.startsWith("/cdn-cgi/challenge-platform/") && path.contains("/orchestrate/")
     }
 
-    /** Desktop mode met the check on [host]: switch, ask, or leave it, as the user chose. */
+    /** Desktop mode met the check on [host]. Once it keeps coming back: switch, ask, or leave it, as the user chose. */
     fun met(activity: Activity, web: DeckWebView, host: String) {
         val site = siteOf(host)
         if (site.isEmpty() || usesMobile(activity, site) || activity.isFinishing) return
+        if (!isLooping(site, SystemClock.elapsedRealtime())) return
         when (answer(activity)) {
             KEEP_DESKTOP -> return
             ALWAYS_MOBILE -> {
                 useMobile(activity, web, site)
-                Toast.makeText(activity, "Using the mobile version of $site, as its Cloudflare check doesn't accept desktop mode.", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, "Using the mobile version of $site, as its Cloudflare check kept coming back in desktop mode.", Toast.LENGTH_LONG).show()
             }
             else -> ask(activity, web, site)
         }
@@ -96,8 +113,8 @@ object DesktopFallback {
         showing = AlertDialog.Builder(activity)
             .setTitle("Cloudflare check")
             .setMessage(
-                "$site checks that you're human, and its check never accepts desktop mode from an app, " +
-                    "so it will keep asking.\n\nUse the mobile version of this site instead? Its pages still open wide, " +
+                "$site checks that you're human, and its check keeps coming back in desktop mode." +
+                    "\n\nUse the mobile version of this site instead? Its pages still open wide, " +
                     "though some sites send their phone pages to it."
             )
             .setView(dialogField(dontAsk))

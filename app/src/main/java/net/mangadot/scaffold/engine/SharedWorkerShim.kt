@@ -116,10 +116,8 @@ object SharedWorkerShim {
     private val PAGE_SCRIPT = """
         (function () {
           if (typeof window.SharedWorker !== 'undefined' || typeof window.Worker === 'undefined') return;
-          var host = (location.hostname || '').toLowerCase();
-          var path = location.pathname || '';
-          if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com') ||
-              path.indexOf('/cdn-cgi/challenge-platform/') === 0 || path.indexOf('/cdn-cgi/turnstile/') === 0) return;
+          ${CheckPage.SCRIPT}
+          if (onCheckPage(window)) return;
 
           function SharedWorker(scriptURL, options) {
             if (!(this instanceof SharedWorker)) {
