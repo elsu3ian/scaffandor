@@ -504,6 +504,7 @@ class DeckWebView @JvmOverloads constructor(
         // A file the page was still writing can't be finished now
         files?.pageStarted()
         media?.let(MediaPlaybackService::onEnded)
+        media = null
         stopLoading()
         clearHistory()
         loadUrl("about:blank")

@@ -61,6 +61,8 @@ class BackgroundMedia private constructor(
         private set
 
     private fun onReport(message: String, frame: JavaScriptReplyProxy) {
+        // Sent just as its page was closed, and there's no page left to keep playing
+        if (webView.media !== this) return
         when {
             message.startsWith(META) -> {
                 val meta = runCatching { JSONObject(message.removePrefix(META)) }.getOrNull() ?: return
@@ -342,10 +344,11 @@ class BackgroundMedia private constructor(
               }
 
               // Media events don't bubble, and an element made in script may never join the page
-              var play = HTMLMediaElement.prototype.play;
+              // The browser's own goes by another name, or the function below would call itself forever
+              var startPlaying = HTMLMediaElement.prototype.play;
               HTMLMediaElement.prototype.play = function play() {
                 watch(this);
-                return play.apply(this, arguments);
+                return startPlaying.apply(this, arguments);
               };
               document.addEventListener('play', function (event) {
                 if (event.target instanceof HTMLMediaElement) {
