@@ -8,7 +8,7 @@
 
 [![Download APK](https://img.shields.io/badge/Download%20APK-10b981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/elsu3ian/scaffandor/releases)
 
-[![Latest pre-release](https://img.shields.io/github/v/release/elsu3ian/scaffandor?include_prereleases&label=pre-release&color=10b981)](https://github.com/elsu3ian/scaffandor/releases)
+[![Latest release](https://img.shields.io/github/v/release/elsu3ian/scaffandor?label=release&color=10b981)](https://github.com/elsu3ian/scaffandor/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/elsu3ian/scaffandor/build-apk.yml?branch=main&label=build)](https://github.com/elsu3ian/scaffandor/actions/workflows/build-apk.yml)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)
@@ -29,7 +29,7 @@ It's like installing a site as a PWA, but it works for any site, including ones 
 If you've used Hermit or Native Alpha, Scaffandor does the same job, with ad blocking and userscripts built in.
 
 > [!NOTE]
-> Scaffandor used to be called **Scraffold**. It's the same app, and it's in **beta**. Expect rough edges, and please [report what you find](https://github.com/elsu3ian/scaffandor/issues).
+> Scaffandor used to be called **Scraffold**. It's the same app. If something breaks, please [report it](https://github.com/elsu3ian/scaffandor/issues).
 
 ## Features
 
@@ -124,14 +124,14 @@ The filter engine is Brave's [adblock-rust](https://github.com/brave/adblock-rus
 
 Requires **Android 8.0 (API 26)** or newer.
 
-1. Download `Scaffandor-app-release-beta.apk` from the newest release on the [releases page](https://github.com/elsu3ian/scaffandor/releases).
+1. Download `Scaffandor-app-release.apk` from the newest release on the [releases page](https://github.com/elsu3ian/scaffandor/releases).
 2. Open the file and allow installs from that source if Android asks.
 3. Tap **+** on the shelf and add your first site.
 
-To get updates straight from GitHub, add `https://github.com/elsu3ian/scaffandor` to [Obtainium](https://github.com/ImranR98/Obtainium) and turn on its pre-release option, since Scaffandor's releases are betas for now. Scaffandor also tells you about new versions by itself.
+To get updates straight from GitHub, add `https://github.com/elsu3ian/scaffandor` to [Obtainium](https://github.com/ImranR98/Obtainium). Scaffandor also tells you about new versions by itself.
 
 > [!IMPORTANT]
-> **Coming from 1.0.3-beta or older?** Those builds were signed with a temporary key, so the new version can't install over them. Export a backup in **Settings**, uninstall, install the new version, and import the backup. You'll need to sign in to your sites again. This happens only once: from 1.1.0-beta on, every update installs over the last.
+> **Coming from 1.2.0-beta or older?** From 1.2.1 on, Scaffandor has a new app ID, so Android installs it next to the old one instead of over it. Export a backup in the old app's **Settings**, install the new version, import the backup, then uninstall the old one. You'll need to sign in to your sites again, and set up app locks, categories, dark mode, custom CSS and extra domains again. This happens only once: later updates install over 1.2.1.
 
 ### Adding the folder widget
 

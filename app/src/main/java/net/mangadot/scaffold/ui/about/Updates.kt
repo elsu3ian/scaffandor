@@ -267,7 +267,7 @@ object Updates {
 
     /** Direct GitHub Release APK asset URL for [version] in [repository]. */
     internal fun releaseApkUrl(repository: String, version: String): String =
-        "https://github.com/$repository/releases/download/v$version/Scaffandor-app-release-beta.apk"
+        "https://github.com/$repository/releases/download/v$version/Scaffandor-app-release.apk"
 
     private fun headExists(url: String): Boolean = runCatching {
         HttpClients.shared.newCall(Request.Builder().url(url).head().build()).execute().use { it.isSuccessful }

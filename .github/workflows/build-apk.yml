@@ -95,11 +95,13 @@ jobs:
             echo "::error::The release key secrets are missing, so this release would not install over earlier ones."
             exit 1
           fi
+          cp app/build/outputs/apk/release/app-release.apk Scaffandor-app-release.apk
+          # The same APK under the names earlier versions look for when they update: Scaffandor 1.2.0-beta,
+          # then Scraffold 1.1.0-beta and older
           cp app/build/outputs/apk/release/app-release.apk Scaffandor-app-release-beta.apk
-          # The same APK under the app's old name, which Scraffold 1.1.0-beta and older look for when they update
           cp app/build/outputs/apk/release/app-release.apk Scraffold-app-release-beta.apk
 
-      # The release page: the changelog's section for the version, under a title like "Scaffandor v1.1.0 Beta"
+      # The release page: the changelog's section for the version, under a title like "Scaffandor v1.2.1"
       - name: Release Title and Notes
         id: notes
         if: startsWith(github.ref, 'refs/tags/v')
@@ -123,11 +125,13 @@ jobs:
         with:
           name: ${{ steps.notes.outputs.title }}
           files: |
+            Scaffandor-app-release.apk
             Scaffandor-app-release-beta.apk
             Scraffold-app-release-beta.apk
           fail_on_unmatched_files: true
           body_path: release-notes.md
           draft: false
-          prerelease: true
+          prerelease: false
+          make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

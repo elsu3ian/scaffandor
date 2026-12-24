@@ -15,15 +15,16 @@ class UpdatesTest {
         assertEquals(101009, Updates.versionCodeOf("1.1.0"))
         assertEquals(102000, Updates.versionCodeOf("1.2.0-beta"))
         assertEquals(102009, Updates.versionCodeOf("1.2.0"))
+        assertEquals(102019, Updates.versionCodeOf("1.2.1"))
         assertNull(Updates.versionCodeOf("1.2"))
         assertNull(Updates.versionCodeOf("1.100.0"))
     }
 
     @Test
     fun trustedApkUrlValidation() {
-        val direct = Updates.releaseApkUrl("elsu3ian/scaffandor", "1.2.0-beta")
+        val direct = Updates.releaseApkUrl("elsu3ian/scaffandor", "1.2.1")
         assertEquals(
-            "https://github.com/elsu3ian/scaffandor/releases/download/v1.2.0-beta/Scaffandor-app-release-beta.apk",
+            "https://github.com/elsu3ian/scaffandor/releases/download/v1.2.1/Scaffandor-app-release.apk",
             direct
         )
         assertTrue(Updates.isTrustedApkUrl(direct))

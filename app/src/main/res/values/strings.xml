@@ -25,7 +25,6 @@
     <string name="about_tagline">Your favorite websites, as apps of their own</string>
     <string name="check_for_updates">Check for updates</string>
     <string name="checking_updates">Checking for updates...</string>
-    <string name="release_stage">Beta</string>
     <string name="up_to_date">You\'re up to date (%s)</string>
     <string name="update_available">Update available (%s)</string>
     <string name="github_repository">Scaffandor on GitHub</string>

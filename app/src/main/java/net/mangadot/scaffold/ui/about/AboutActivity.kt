@@ -34,6 +34,7 @@ class AboutActivity : CosmicActivity() {
         setupWindowInsets()
         setupListeners()
 
+        binding.aboutTvVersionBadge.text = installedVersion()
         binding.aboutTvUpdateStatus.text = "Installed: ${installedVersion()}"
     }
 

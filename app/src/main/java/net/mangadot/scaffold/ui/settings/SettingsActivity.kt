@@ -136,7 +136,7 @@ class SettingsActivity : CosmicActivity() {
         setupListeners()
         updateCacheDisplay()
 
-        binding.settingsTvAboutVersion.text = getString(R.string.release_stage)
+        binding.settingsTvAboutVersion.text = "v${BuildConfig.VERSION_NAME}"
     }
 
     // Default app settings can switch ad blocking too, so it's read again on the way back

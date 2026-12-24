@@ -4,11 +4,12 @@ What changed in each version of Scaffandor, which was called Scraffold up to 1.1
 
 ---
 
-## [Unreleased]
+## [1.2.1] - 2026-12-24
 
 > **Coming from 1.2.0-beta or older?** This version has a new app ID, so Android installs it next to the old Scaffandor instead of over it. Back up your apps in the old one's Settings, install this version, restore the backup in it, then uninstall the old one. You'll need to sign in to your sites again, and set up app locks, categories, dark mode, custom CSS and extra domains again. This happens only once.
 
 ### Changed
+- **Out of beta**: Scaffandor no longer calls itself a beta. Settings and About show the version number instead.
 - **New app ID**: Sites that refused Scaffandor by its old ID can open again.
 
 ### Fixed
