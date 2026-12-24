@@ -256,7 +256,7 @@ class SettingsActivity : CosmicActivity() {
             builder.setNeutralButton("Reset $apps ${if (apps == 1) "app" else "apps"}") { _, _ ->
                 CustomTabLauncher.forgetAllApps(this)
                 showCustomTabBrowser()
-                Toast.makeText(this, "Those apps use Scraffold WebView again.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Those apps use Scaffandor WebView again.", Toast.LENGTH_SHORT).show()
             }
         }
         builder.showCosmic()
@@ -345,7 +345,7 @@ class SettingsActivity : CosmicActivity() {
         }
         val current = options.indexOf(HighRefresh.chosen(this)).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Refresh rate in Scraffold")
+            .setTitle("Refresh rate in Scaffandor")
             .setSingleChoiceItems(labels.toTypedArray(), current) { dialog, which ->
                 if (!usable[which]) {
                     // A greyed out row can't be picked, so the mark stays where it was
@@ -361,8 +361,8 @@ class SettingsActivity : CosmicActivity() {
                 showLiveRate()
                 dialog.dismiss()
                 when {
-                    choice == HighRefresh.ADAPTIVE -> Toast.makeText(this, "Scraffold now runs at $fastest Hz while you touch or scroll, and slows down when the screen is still.", Toast.LENGTH_LONG).show()
-                    choice > 60 -> Toast.makeText(this, "Scraffold now asks for $choice Hz. Your battery will drain faster.", Toast.LENGTH_LONG).show()
+                    choice == HighRefresh.ADAPTIVE -> Toast.makeText(this, "Scaffandor now runs at $fastest Hz while you touch or scroll, and slows down when the screen is still.", Toast.LENGTH_LONG).show()
+                    choice > 60 -> Toast.makeText(this, "Scaffandor now asks for $choice Hz. Your battery will drain faster.", Toast.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -465,7 +465,7 @@ class SettingsActivity : CosmicActivity() {
 
         // Export Settings
         binding.settingsBtnExport.setOnClickListener {
-            exportBackup.launch("scraffold-backup.json")
+            exportBackup.launch("scaffandor-backup.json")
         }
 
         // Import Settings

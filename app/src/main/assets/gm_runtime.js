@@ -1,4 +1,4 @@
-// Scraffold's Tampermonkey 5.x compatible userscript runtime. Wrapped per script; returns nothing to the page.
+// Scaffandor's Tampermonkey 5.x compatible userscript runtime. Wrapped per script; returns nothing to the page.
 var __sfboot = function (cfg, main) {
   // Captured now, before any page code can run, so the token never reaches the page
   var bridgeCall = window.__scraffoldGM ? window.__scraffoldGM.call.bind(window.__scraffoldGM) : null;
@@ -50,7 +50,7 @@ var __sfboot = function (cfg, main) {
       if (kind === 'menu') {
         if (menuHandlers[id]) {
           try { menuHandlers[id](); } catch (e) {
-            console.error('[Scraffold] ' + cfg.info.script.name, e);
+            console.error('[Scaffandor] ' + cfg.info.script.name, e);
             reportLog('error', formatArgs([e]));
           }
         }
@@ -398,7 +398,7 @@ var __sfboot = function (cfg, main) {
     try {
       main(api);
     } catch (e) {
-      console.error('[Scraffold] ' + cfg.info.script.name, e);
+      console.error('[Scaffandor] ' + cfg.info.script.name, e);
       reportLog('error', formatArgs([e]));
     }
   };

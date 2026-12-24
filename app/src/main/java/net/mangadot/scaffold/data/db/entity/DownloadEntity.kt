@@ -5,7 +5,7 @@ import androidx.room.PrimaryKey
 
 /**
  * A file downloaded from a page, for the Downloads page. Android's download manager fetches links
- * ([systemId]); files a page made itself are written by Scraffold ([fileUri]).
+ * ([systemId]); files a page made itself are written by Scaffandor ([fileUri]).
  */
 @Entity(tableName = "downloads")
 data class DownloadEntity(

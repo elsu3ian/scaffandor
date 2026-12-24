@@ -14,7 +14,6 @@ import net.mangadot.scaffold.BuildConfig
 import net.mangadot.scaffold.R
 import net.mangadot.scaffold.ui.browser.ExternalLinks
 import net.mangadot.scaffold.databinding.ActivityAboutBinding
-import net.mangadot.scaffold.ui.theme.CosmicAccent
 import net.mangadot.scaffold.ui.theme.CosmicActivity
 import net.mangadot.scaffold.ui.theme.CosmicThemeStore
 import net.mangadot.scaffold.ui.theme.applyHeader
@@ -31,9 +30,6 @@ class AboutActivity : CosmicActivity() {
             theme.applyBackground(binding.aboutRootLayout)
             theme.applyHeader(binding.aboutHeaderLayout, binding.aboutScroll, overlay = true)
         }
-
-        // The logo is the brand's own color, whatever accent is chosen
-        binding.aboutTvLogo.setTextColor(CosmicAccent.DEFAULT)
 
         setupWindowInsets()
         setupListeners()

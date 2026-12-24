@@ -8,7 +8,7 @@ import java.io.File
 import java.text.DecimalFormat
 
 /**
- * Manages Scraffold storage & cache lifecycle:
+ * Manages Scaffandor storage & cache lifecycle:
  * - Tracks HTTP cache, code cache, external cache, and safe non-login WebView caches
  *   (Service Worker CacheStorage/ScriptCache, GPUCache/ShaderCache, blob_storage, Crash Reports)
  * - Strictly preserves persistent logins (Cookies, Local Storage, Session Storage, IndexedDB)

@@ -1,4 +1,4 @@
-name: Build Scraffold APK
+name: Build Scaffandor APK
 
 on:
   push:
@@ -76,14 +76,14 @@ jobs:
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: scraffold-debug
+          name: scaffandor-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: scraffold-release
+          name: scaffandor-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
 
@@ -95,9 +95,11 @@ jobs:
             echo "::error::The release key secrets are missing, so this release would not install over earlier ones."
             exit 1
           fi
+          cp app/build/outputs/apk/release/app-release.apk Scaffandor-app-release-beta.apk
+          # The same APK under the app's old name, which Scraffold 1.1.0-beta and older look for when they update
           cp app/build/outputs/apk/release/app-release.apk Scraffold-app-release-beta.apk
 
-      # The release page: the changelog's section for the version, under a title like "Scraffold v1.1.0 Beta"
+      # The release page: the changelog's section for the version, under a title like "Scaffandor v1.1.0 Beta"
       - name: Release Title and Notes
         id: notes
         if: startsWith(github.ref, 'refs/tags/v')
@@ -106,7 +108,7 @@ jobs:
           number="${version%%-*}"
           stage="${version#"$number"}"
           stage="${stage#-}"
-          title="Scraffold v$number"
+          title="Scaffandor v$number"
           if [ -n "$stage" ]; then title="$title ${stage^}"; fi
           echo "title=$title" >> "$GITHUB_OUTPUT"
           awk -v head="## [$version]" 'index($0, head) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md | sed -e '/^---$/d' > release-notes.md
@@ -120,7 +122,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: ${{ steps.notes.outputs.title }}
-          files: Scraffold-app-release-beta.apk
+          files: |
+            Scaffandor-app-release-beta.apk
+            Scraffold-app-release-beta.apk
           fail_on_unmatched_files: true
           body_path: release-notes.md
           draft: false

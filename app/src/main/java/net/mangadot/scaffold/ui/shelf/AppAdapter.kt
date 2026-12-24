@@ -90,7 +90,7 @@ class AppAdapter(
         if (app.id == DEMO_ID) showDemoIcon(holder.itemView)
     }
 
-    /** The guide's demo app wears Scraffold's own logo. */
+    /** The guide's demo app wears Scaffandor's own logo. */
     private fun showDemoIcon(item: View) {
         val icon = listOf(R.id.iv_app_icon, R.id.grid_iv_app_icon, R.id.list_iv_app_icon)
             .firstNotNullOfOrNull { item.findViewById<ImageView>(it) } ?: return

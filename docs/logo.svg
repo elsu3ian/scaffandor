@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="18 18 72 72" role="img" aria-label="Scaffandor logo">
+  <rect x="18.25" y="18.25" width="71.5" height="71.5" rx="17" fill="#0E0F12" stroke="#FFFFFF" stroke-opacity=".15" stroke-width=".5"/>
+  <path fill="#FFFFFF" d="M77.50,31.10L40.90,31.10L33.90,36.60L30.50,49.40L34.50,54.90L43.70,54.90L49.50,46.70L40.40,46.70L42.10,40.30L65.90,40.30Z"/>
+  <path fill="#10B981" d="M53.20,46.70L71.50,46.70L41.40,76.90L51.90,54.90L47.30,54.90Z"/>
+</svg>

@@ -11,7 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * Coordinates process-wide WebView timer suspension with Android activity visibility and
  * background media playback. WebView.onPause() alone does not stop JavaScript timers across
- * backgrounded tasks; pauseTimers() is invoked once every Scraffold activity has stopped and
+ * backgrounded tasks; pauseTimers() is invoked once every Scaffandor activity has stopped and
  * no WebView is actively playing background media.
  */
 object WebLifecycle {

@@ -11,7 +11,7 @@ import android.view.MotionEvent
 import net.mangadot.scaffold.ui.settings.SettingsActivity
 
 /**
- * The refresh rate Scraffold asks the screen for while it's in front, for phones that keep apps they
+ * The refresh rate Scaffandor asks the screen for while it's in front, for phones that keep apps they
  * don't know at 60 Hz. Left at the phone's default, the phone chooses as it would for any app.
  */
 object HighRefresh {

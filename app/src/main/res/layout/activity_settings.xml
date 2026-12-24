@@ -186,7 +186,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="How to use Scraffold"
+                    android:text="How to use Scaffandor"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -527,7 +527,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="1dp"
-                            android:text="Pick a faster rate if Scraffold feels stuck at 60 Hz. Faster rates use more battery."
+                            android:text="Pick a faster rate if Scaffandor feels stuck at 60 Hz. Faster rates use more battery."
                             android:textColor="@color/text_muted"
                             android:textSize="10sp" />
 
@@ -797,7 +797,7 @@
                     android:focusable="true" />
             </LinearLayout>
 
-            <!-- Section 5: About Scraffold Row -->
+            <!-- Section 5: About Scaffandor Row -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -825,7 +825,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="About ֆ𝖈𝖗𝖆𝖋𝖋𝖔𝖑𝖉 &amp; Licenses"
+                    android:text="About ֆ𝖈𝖆𝖋𝖋𝖆𝖓𝖉𝖔𝖗 &amp; Licenses"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />

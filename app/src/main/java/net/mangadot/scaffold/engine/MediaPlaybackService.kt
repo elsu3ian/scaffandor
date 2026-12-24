@@ -57,7 +57,7 @@ class MediaPlaybackService : Service() {
                 setShowBadge(false)
             }
         )
-        session = MediaSession(this, "Scraffold").apply {
+        session = MediaSession(this, "Scaffandor").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { current?.play() }
                 override fun onPause() { current?.pause() }
@@ -109,7 +109,7 @@ class MediaPlaybackService : Service() {
     private fun buildNotification(): Notification {
         val media = current
         val playing = media?.isPlaying == true
-        val appName = media?.appName.orEmpty().ifEmpty { "Scraffold" }
+        val appName = media?.appName.orEmpty().ifEmpty { "Scaffandor" }
         val title = titleOf(media, appName)
         // Who made it, and in which app: "Some Channel · YouTube", or just the app when the page doesn't say
         val artist = media?.artist.orEmpty().let { if (it.isEmpty() || it.equals(appName, true)) appName else "$it \u00B7 $appName" }

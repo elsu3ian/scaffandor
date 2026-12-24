@@ -134,7 +134,7 @@ object WebDownloads {
         // A page's save picker asks from WebView's own thread, where neither of these may run
         Handler(Looper.getMainLooper()).post {
             (context as? Activity)?.let { ActivityCompat.requestPermissions(it, arrayOf(permission), STORAGE_REQUEST) }
-            Toast.makeText(context, "Allow storage for Scraffold, then download again", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Allow storage for Scaffandor, then download again", Toast.LENGTH_LONG).show()
         }
         return false
     }

@@ -21,7 +21,7 @@ import net.mangadot.scaffold.ui.theme.CosmicAccent
 import net.mangadot.scaffold.ui.theme.CosmicCard
 
 /**
- * Walks through the shelf the first time Scraffold opens: each step dims the screen except for the thing it's
+ * Walks through the shelf the first time Scaffandor opens: each step dims the screen except for the thing it's
  * about, with a note on what it does. A step without a target is a card on its own. Settings can play it again.
  */
 class ShelfGuide(private val activity: ComponentActivity, private val steps: List<Step>, private val done: () -> Unit) {

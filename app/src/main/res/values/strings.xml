@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">Scraffold</string>
+    <string name="app_name">Scaffandor</string>
     <!-- The styled name, for titles only. Everything else, including the installed app name, uses app_name -->
-    <string name="brand_name">ֆ𝖈𝖗𝖆𝖋𝖋𝖔𝖑𝖉</string>
-    <string name="shelf_title">ֆ𝖈𝖗𝖆𝖋𝖋𝖔𝖑𝖉</string>
+    <string name="brand_name">ֆ𝖈𝖆𝖋𝖋𝖆𝖓𝖉𝖔𝖗</string>
+    <string name="shelf_title">ֆ𝖈𝖆𝖋𝖋𝖆𝖓𝖉𝖔𝖗</string>
     <string name="search_hint">Search your apps</string>
     <string name="view_icons">Icons</string>
     <string name="view_grid">Grid</string>
@@ -21,19 +21,19 @@
     <string name="folder_empty">No apps yet. Tap here to add one.</string>
     
     <!-- About & Licenses -->
-    <string name="about_title">About ֆ𝖈𝖗𝖆𝖋𝖋𝖔𝖑𝖉</string>
+    <string name="about_title">About ֆ𝖈𝖆𝖋𝖋𝖆𝖓𝖉𝖔𝖗</string>
     <string name="about_tagline">Your favorite websites, as apps of their own</string>
     <string name="check_for_updates">Check for updates</string>
     <string name="checking_updates">Checking for updates...</string>
     <string name="release_stage">Beta</string>
     <string name="up_to_date">You\'re up to date (%s)</string>
     <string name="update_available">Update available (%s)</string>
-    <string name="github_repository">Scraffold on GitHub</string>
-    <string name="github_repo_url">https://github.com/elsu3ian/scraffold</string>
+    <string name="github_repository">Scaffandor on GitHub</string>
+    <string name="github_repo_url">https://github.com/elsu3ian/scaffandor</string>
     <string name="report_issue">Report a problem</string>
-    <string name="report_issue_url">https://github.com/elsu3ian/scraffold/issues</string>
+    <string name="report_issue_url">https://github.com/elsu3ian/scaffandor/issues</string>
     <string name="badge_zero_telemetry">No tracking</string>
-    <string name="disclaimer_warranty">Scraffold comes as it is, with no warranty of any kind. Use it at your own risk.</string>
+    <string name="disclaimer_warranty">Scaffandor comes as it is, with no warranty of any kind. Use it at your own risk.</string>
     <string name="open_source_licenses">Open Source Licenses</string>
     <string name="license_noncommercial">Noncommercial</string>
     <string name="license_mpl">Mozilla Public License 2.0</string>

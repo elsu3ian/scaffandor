@@ -635,7 +635,7 @@ class WebContainerActivity : CosmicActivity() {
 
     private fun showScriptHud(count: Int) {
         binding.tvScriptHud.visibility = View.VISIBLE
-        binding.tvScriptHud.text = "[Scraffold] $count Userscript(s) Active"
+        binding.tvScriptHud.text = "[Scaffandor] $count Userscript(s) Active"
 
         lifecycleScope.launch {
             delay(2500)

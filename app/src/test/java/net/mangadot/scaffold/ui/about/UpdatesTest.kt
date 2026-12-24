@@ -21,14 +21,14 @@ class UpdatesTest {
 
     @Test
     fun trustedApkUrlValidation() {
-        val direct = Updates.releaseApkUrl("elsu3ian/scraffold", "1.2.0-beta")
+        val direct = Updates.releaseApkUrl("elsu3ian/scaffandor", "1.2.0-beta")
         assertEquals(
-            "https://github.com/elsu3ian/scraffold/releases/download/v1.2.0-beta/Scraffold-app-release-beta.apk",
+            "https://github.com/elsu3ian/scaffandor/releases/download/v1.2.0-beta/Scaffandor-app-release-beta.apk",
             direct
         )
         assertTrue(Updates.isTrustedApkUrl(direct))
-        assertFalse(Updates.isTrustedApkUrl("https://github.com/elsu3ian/scraffold/releases"))
-        assertFalse(Updates.isTrustedApkUrl("http://github.com/elsu3ian/scraffold/releases/download/v1.2.0-beta/app.apk"))
-        assertFalse(Updates.isTrustedApkUrl("https://evil.example/Scraffold.apk"))
+        assertFalse(Updates.isTrustedApkUrl("https://github.com/elsu3ian/scaffandor/releases"))
+        assertFalse(Updates.isTrustedApkUrl("http://github.com/elsu3ian/scaffandor/releases/download/v1.2.0-beta/app.apk"))
+        assertFalse(Updates.isTrustedApkUrl("https://evil.example/Scaffandor.apk"))
     }
 }

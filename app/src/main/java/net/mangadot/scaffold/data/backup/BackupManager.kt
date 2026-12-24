@@ -25,7 +25,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * scraffold-backup.json holds the shelf, scripts with their files and stored values, icons,
+ * scaffandor-backup.json holds the shelf, scripts with their files and stored values, icons,
  * browser history and settings. Logins are deliberately not included: they stay in each WebView profile.
  */
 class BackupManager(private val context: Context) {
@@ -95,9 +95,9 @@ class BackupManager(private val context: Context) {
             if (json.get("format")?.asString != FORMAT) throw IOException("Not a backup")
             gson.fromJson(json, BackupFile::class.java)
         } catch (e: Exception) {
-            throw IOException("That isn't a Scraffold backup")
+            throw IOException("That isn't a Scaffandor backup")
         }
-        if (backup.version > VERSION) throw IOException("That backup is from a newer version of Scraffold")
+        if (backup.version > VERSION) throw IOException("That backup is from a newer version of Scaffandor")
         backup
     }
 

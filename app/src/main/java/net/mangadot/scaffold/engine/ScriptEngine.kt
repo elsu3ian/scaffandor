@@ -131,7 +131,7 @@ class ScriptEngine(
             .put("noframes", meta.noframes)
             .put("runAt", meta.runAt)
             .put("info", JSONObject()
-                .put("scriptHandler", "Scraffold")
+                .put("scriptHandler", "Scaffandor")
                 .put("version", BuildConfig.VERSION_NAME)
                 .put("scriptMetaStr", meta.headerBlock)
                 .put("script", JSONObject()

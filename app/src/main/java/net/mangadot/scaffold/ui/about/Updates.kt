@@ -129,7 +129,7 @@ object Updates {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, (8 * density).toInt())
             background = CosmicCard.background(activity)
-            addView(CosmicCard.title(activity, "Scraffold v${found.version} is out"))
+            addView(CosmicCard.title(activity, "Scaffandor v${found.version} is out"))
             if (found.notes != null) {
                 addView(TextView(activity).apply {
                     text = "What's new"
@@ -173,7 +173,7 @@ object Updates {
 
     /**
      * Downloads the APK and hands it to Android's installer once it's in. Android asks, the first time, to let
-     * Scraffold install apps. A link that isn't a trusted HTTPS APK opens in the browser instead.
+     * Scaffandor install apps. A link that isn't a trusted HTTPS APK opens in the browser instead.
      */
     private fun install(activity: Activity, found: Check.Available) {
         if (!isTrustedApkUrl(found.url)) {
@@ -183,17 +183,17 @@ object Updates {
         val context = activity.applicationContext
         val downloads = context.getSystemService(DownloadManager::class.java)
         val request = DownloadManager.Request(Uri.parse(found.url))
-            .setTitle("Scraffold v${found.version}")
+            .setTitle("Scaffandor v${found.version}")
             .setMimeType(APK_TYPE)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "Scraffold-v${found.version}.apk")
+            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "Scaffandor-v${found.version}.apk")
         val id = try {
             downloads.enqueue(request)
         } catch (e: Exception) {
             ExternalLinks.open(activity, Uri.parse(found.url))
             return
         }
-        Toast.makeText(activity, "Downloading Scraffold v${found.version}…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, "Downloading Scaffandor v${found.version}…", Toast.LENGTH_SHORT).show()
 
         clearReceiver(context)
         // Registered on the app rather than the screen, so leaving the screen doesn't lose the download
@@ -267,7 +267,7 @@ object Updates {
 
     /** Direct GitHub Release APK asset URL for [version] in [repository]. */
     internal fun releaseApkUrl(repository: String, version: String): String =
-        "https://github.com/$repository/releases/download/v$version/Scraffold-app-release-beta.apk"
+        "https://github.com/$repository/releases/download/v$version/Scaffandor-app-release-beta.apk"
 
     private fun headExists(url: String): Boolean = runCatching {
         HttpClients.shared.newCall(Request.Builder().url(url).head().build()).execute().use { it.isSuccessful }
@@ -298,7 +298,7 @@ object Updates {
         dir.listFiles()?.forEach { file ->
             if (!file.isFile) return@forEach
             if (shouldDeleteUpdateApk(file.name, BuildConfig.VERSION_CODE) ||
-                (file.name.startsWith("Scraffold-v") && file.name.endsWith(".apk", ignoreCase = true) && file.lastModified() < cutoff)
+                (updateVersionIn(file.name) != null && file.lastModified() < cutoff)
             ) {
                 file.delete()
             }
@@ -306,12 +306,20 @@ object Updates {
     }
 
     internal fun shouldDeleteUpdateApk(fileName: String, currentVersionCode: Int): Boolean {
-        if (!fileName.startsWith("Scraffold-v") || !fileName.endsWith(".apk", ignoreCase = true)) return false
-        val version = fileName.removePrefix("Scraffold-v").dropLast(4)
+        val version = updateVersionIn(fileName) ?: return false
         val apkCode = versionCodeOf(version) ?: return true
         return apkCode <= currentVersionCode
     }
 
+    /** The version in an update APK's file name, or null for any other file. */
+    private fun updateVersionIn(fileName: String): String? {
+        if (!fileName.endsWith(".apk", ignoreCase = true)) return null
+        val prefix = APK_PREFIXES.firstOrNull { fileName.startsWith(it) } ?: return null
+        return fileName.removePrefix(prefix).dropLast(4)
+    }
+
+    /** Update APKs downloaded up to 1.1.0-beta carry the app's old name. */
+    private val APK_PREFIXES = listOf("Scaffandor-v", "Scraffold-v")
     private const val BRANCH = "main"
     private const val APK_TYPE = "application/vnd.android.package-archive"
     private const val PREFS = "updates"

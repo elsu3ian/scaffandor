@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Scraffold"
+rootProject.name = "Scaffandor"
 include(":app")

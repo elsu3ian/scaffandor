@@ -71,17 +71,14 @@
                 <FrameLayout
                     android:layout_width="64dp"
                     android:layout_height="64dp"
-                    android:background="@drawable/bg_logo_glossy">
+                    android:background="@drawable/bg_logo_tile">
 
-                    <TextView
-                        android:id="@+id/about_tv_logo"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:text="ֆ"
-                        android:textColor="@color/accent_emerald"
-                        android:textSize="26sp"
-                        android:textStyle="bold" />
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
+                        android:scaleType="center"
+                        android:src="@drawable/ic_launcher_foreground" />
                 </FrameLayout>
 
                 <TextView
@@ -224,7 +221,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="github.com/elsu3ian/scraffold"
+                        android:text="github.com/elsu3ian/scaffandor"
                         android:textColor="@color/text_muted"
                         android:textSize="10sp"
                         android:fontFamily="monospace" />
@@ -547,7 +544,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Scraffold (PolyForm Noncommercial 1.0.0)"
+                        android:text="Scaffandor (PolyForm Noncommercial 1.0.0)"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -568,7 +565,7 @@
                     android:visibility="gone"
                     android:paddingHorizontal="12dp"
                     android:paddingBottom="12dp"
-                    android:text="Copyright (c) 2026 elsu3ian\n\nYou may use and change Scraffold for personal and other noncommercial purposes. You may not sell it or use it commercially.\n\nThis is a summary. The terms that apply are the PolyForm Noncommercial License 1.0.0:\nhttps://polyformproject.org/licenses/noncommercial/1.0.0"
+                    android:text="Copyright (c) 2026 elsu3ian\n\nYou may use and change Scaffandor for personal and other noncommercial purposes. You may not sell it or use it commercially.\n\nThis is a summary. The terms that apply are the PolyForm Noncommercial License 1.0.0:\nhttps://polyformproject.org/licenses/noncommercial/1.0.0"
                     android:textColor="@color/text_muted"
                     android:textSize="10sp"
                     android:fontFamily="monospace" />
@@ -618,7 +615,7 @@
                     android:visibility="gone"
                     android:paddingHorizontal="12dp"
                     android:paddingBottom="12dp"
-                    android:text="Scraffold downloads these lists from their publishers. They aren't part of the app, and each stays under its own license.\n\nEasyList and EasyPrivacy: The EasyList authors\nuBlock filters, privacy, badware, unbreak and quick fixes: The uBlock Origin project\nAd and tracking server list: Peter Lowe\nMobile ads filter: AdGuard\n\nThe scripts and stand-in files some rules call for are downloaded the same way: uBlock Origin's under the GNU GPLv3, and Brave's. None of them is part of the app.\n\nScraffold isn't made by or affiliated with any of them."
+                    android:text="Scaffandor downloads these lists from their publishers. They aren't part of the app, and each stays under its own license.\n\nEasyList and EasyPrivacy: The EasyList authors\nuBlock filters, privacy, badware, unbreak and quick fixes: The uBlock Origin project\nAd and tracking server list: Peter Lowe\nMobile ads filter: AdGuard\n\nThe scripts and stand-in files some rules call for are downloaded the same way: uBlock Origin's under the GNU GPLv3, and Brave's. None of them is part of the app.\n\nScaffandor isn't made by or affiliated with any of them."
                     android:textColor="@color/text_muted"
                     android:textSize="10sp"
                     android:fontFamily="monospace" />
@@ -647,7 +644,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Libraries Scraffold uses"
+                        android:text="Libraries Scaffandor uses"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -690,7 +687,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="ֆ𝖈𝖗𝖆𝖋𝖋𝖔𝖑𝖉 • Made for speed and privacy."
+                android:text="ֆ𝖈𝖆𝖋𝖋𝖆𝖓𝖉𝖔𝖗 • Made for speed and privacy."
                 android:textColor="@color/text_secondary"
                 android:textSize="10sp"
                 android:gravity="center"

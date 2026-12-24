@@ -80,7 +80,7 @@ object AppTasks {
         openInWebView(activity, appId, url, name)
     }
 
-    /** Opens the app in Scraffold's WebView even if it is pinned to Custom Tab mode. */
+    /** Opens the app in Scaffandor's WebView even if it is pinned to Custom Tab mode. */
     fun openInWebView(activity: Activity, app: WebAppEntity) = openInWebView(activity, app.id, app.url, app.name)
 
     fun openInWebView(activity: Activity, appId: String, url: String, name: String) {

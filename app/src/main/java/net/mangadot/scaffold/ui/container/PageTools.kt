@@ -156,7 +156,7 @@ object PageTools {
         if (entries.isNotEmpty()) {
             builder.setNeutralButton("Copy") { _, _ ->
                 activity.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("Scraffold script console", formatted))
+                    .setPrimaryClip(ClipData.newPlainText("Scaffandor script console", formatted))
                 Toast.makeText(activity, "Console copied", Toast.LENGTH_SHORT).show()
             }
             builder.setNegativeButton("Clear") { _, _ ->

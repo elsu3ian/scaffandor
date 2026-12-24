@@ -107,7 +107,7 @@ object DownloadFiles {
         AppDatabase.getInstance(context).downloadDao().delete(download.id)
     }
 
-    /** Whether the file is still on the phone, for files Scraffold wrote itself. */
+    /** Whether the file is still on the phone, for files Scaffandor wrote itself. */
     fun stillThere(context: Context, download: DownloadEntity): Boolean {
         val uri = download.fileUri?.let(Uri::parse) ?: return false
         return when (uri.scheme) {

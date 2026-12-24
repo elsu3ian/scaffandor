@@ -1,13 +1,15 @@
 <div align="center">
 
-# Scraffold
+<img src="docs/logo.svg" width="120" alt="Scaffandor logo">
+
+# Scaffandor
 
 **Turn any website into its own Android app, with ad blocking and userscripts built in.**
 
-[![Download APK](https://img.shields.io/badge/Download%20APK-10b981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/elsu3ian/scraffold/releases)
+[![Download APK](https://img.shields.io/badge/Download%20APK-10b981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/elsu3ian/scaffandor/releases)
 
-[![Latest pre-release](https://img.shields.io/github/v/release/elsu3ian/scraffold?include_prereleases&label=pre-release&color=10b981)](https://github.com/elsu3ian/scraffold/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/elsu3ian/scraffold/build-apk.yml?branch=main&label=build)](https://github.com/elsu3ian/scraffold/actions/workflows/build-apk.yml)
+[![Latest pre-release](https://img.shields.io/github/v/release/elsu3ian/scaffandor?include_prereleases&label=pre-release&color=10b981)](https://github.com/elsu3ian/scaffandor/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/elsu3ian/scaffandor/build-apk.yml?branch=main&label=build)](https://github.com/elsu3ian/scaffandor/actions/workflows/build-apk.yml)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
@@ -20,14 +22,14 @@
 
 ## Overview
 
-Scraffold is a native Android container for web apps. Add a site once and it gets its own place on your shelf and its own task in Recents. It opens without browser bars and comes back exactly where you left it.
+Scaffandor is a native Android container for web apps. Add a site once and it gets its own place on your shelf and its own task in Recents. It opens without browser bars and comes back exactly where you left it.
 
 It's like installing a site as a PWA, but it works for any site, including ones that don't offer a PWA, and each app can keep its own login. An ad blocker, a Tampermonkey-style userscript engine, background playback with proper media controls, and a tabbed browser are all included. There are no accounts and no analytics.
 
-If you've used Hermit or Native Alpha, Scraffold does the same job, with ad blocking and userscripts built in.
+If you've used Hermit or Native Alpha, Scaffandor does the same job, with ad blocking and userscripts built in.
 
 > [!NOTE]
-> Scraffold is in **beta**. Expect rough edges, and please [report what you find](https://github.com/elsu3ian/scraffold/issues).
+> Scaffandor used to be called **Scraffold**. It's the same app, and it's in **beta**. Expect rough edges, and please [report what you find](https://github.com/elsu3ian/scaffandor/issues).
 
 ## Features
 
@@ -50,7 +52,7 @@ If you've used Hermit or Native Alpha, Scraffold does the same job, with ad bloc
 ### Desktop mode
 
 - Asks sites for their desktop version, the way Chrome on a phone does.
-- Cloudflare's "Verify you are human" check never accepts desktop mode from an app, because Android's WebView names the app in every request. When the check turns up, Scraffold offers that site's mobile version instead, still laid out at desktop width.
+- Cloudflare's "Verify you are human" check never accepts desktop mode from an app, because Android's WebView names the app in every request. When the check turns up, Scaffandor offers that site's mobile version instead, still laid out at desktop width.
 
 ### Usage
 
@@ -74,7 +76,7 @@ If you've used Hermit or Native Alpha, Scraffold does the same job, with ad bloc
 - **Hide an element** on any page, and bring back what you hid with one tap. Your own rules live in **My filters**.
 - Can be turned on or off for each app.
 
-The filter engine is Brave's [adblock-rust](https://github.com/brave/adblock-rust), built into the app. Scraffold is not uBlock Origin, which can't run inside an Android WebView.
+The filter engine is Brave's [adblock-rust](https://github.com/brave/adblock-rust), built into the app. Scaffandor is not uBlock Origin, which can't run inside an Android WebView.
 
 ### Browser
 
@@ -99,18 +101,18 @@ The filter engine is Brave's [adblock-rust](https://github.com/brave/adblock-rus
 
 Requires **Android 8.0 (API 26)** or newer.
 
-1. Download `Scraffold-app-release-beta.apk` from the newest release on the [releases page](https://github.com/elsu3ian/scraffold/releases).
+1. Download `Scaffandor-app-release-beta.apk` from the newest release on the [releases page](https://github.com/elsu3ian/scaffandor/releases).
 2. Open the file and allow installs from that source if Android asks.
 3. Tap **+** on the shelf and add your first site.
 
-To get updates straight from GitHub, add `https://github.com/elsu3ian/scraffold` to [Obtainium](https://github.com/ImranR98/Obtainium) and turn on its pre-release option, since Scraffold's releases are betas for now. Scraffold also tells you about new versions by itself.
+To get updates straight from GitHub, add `https://github.com/elsu3ian/scaffandor` to [Obtainium](https://github.com/ImranR98/Obtainium) and turn on its pre-release option, since Scaffandor's releases are betas for now. Scaffandor also tells you about new versions by itself.
 
 > [!IMPORTANT]
 > **Coming from 1.0.3-beta or older?** Those builds were signed with a temporary key, so the new version can't install over them. Export a backup in **Settings**, uninstall, install the new version, and import the backup. You'll need to sign in to your sites again. This happens only once: from 1.1.0-beta on, every update installs over the last.
 
 ### Adding the folder widget
 
-Hold an empty spot on your home screen, then choose **Widgets → Scraffold → App folder**. The steps vary slightly between launchers.
+Hold an empty spot on your home screen, then choose **Widgets → Scaffandor → App folder**. The steps vary slightly between launchers.
 
 ## Userscripts
 
@@ -129,7 +131,7 @@ Only install scripts you trust. A userscript can read and change everything on t
 
 ## Privacy
 
-Scraffold has no accounts, analytics, or crash reporting. Your apps, history, logins, and usage numbers stay on your device.
+Scaffandor has no accounts, analytics, or crash reporting. Your apps, history, logins, and usage numbers stay on your device.
 
 Apart from the sites you open, the app itself only connects to:
 
@@ -148,8 +150,8 @@ Searches typed into the browser's address bar go to Google. Sites you visit can 
 You'll need **JDK 17**, the **Android SDK** with API 35 and the NDK, and **Rust** with [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) for the ad blocker's engine.
 
 ```bash
-git clone https://github.com/elsu3ian/scraffold.git
-cd scraffold
+git clone https://github.com/elsu3ian/scaffandor.git
+cd scaffandor
 
 # The ad blocker's engine, built into the app's native libraries
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
@@ -178,7 +180,7 @@ A release build (`./gradlew assembleRelease`) is signed with your own key if you
 
 ## Contributing
 
-Bug reports and suggestions are welcome in [Issues](https://github.com/elsu3ian/scraffold/issues). For a bug, please include your Android version, your device, and the site involved. See the [changelog](CHANGELOG.md) for what has changed in each version.
+Bug reports and suggestions are welcome in [Issues](https://github.com/elsu3ian/scaffandor/issues). For a bug, please include your Android version, your device, and the site involved. See the [changelog](CHANGELOG.md) for what has changed in each version.
 
 ## Acknowledgements
 
@@ -186,17 +188,17 @@ Ad blocking is possible thanks to Brave's [adblock-rust](https://github.com/brav
 
 ## License
 
-Copyright (c) 2026 elsu3ian. Scraffold's own code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+Copyright (c) 2026 elsu3ian. Scaffandor's own code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
 
-In short: you may use, study, change, and share Scraffold for personal and other noncommercial purposes, as long as you keep the license and its copyright notice with it. You may not sell it or use it commercially. This is a summary; the [LICENSE](LICENSE) file is what applies.
+In short: you may use, study, change, and share Scaffandor for personal and other noncommercial purposes, as long as you keep the license and its copyright notice with it. You may not sell it or use it commercially. This is a summary; the [LICENSE](LICENSE) file is what applies.
 
 ### The name
 
-"Scraffold" and its icon are the name and mark of this project. Building it for yourself is fine as it is. If you share a changed version, please give it a different name, icon, and app ID (`applicationId`), so people can tell it apart from the official app and don't bring its problems here.
+"Scaffandor" and its icon are the name and mark of this project. Building it for yourself is fine as it is. If you share a changed version, please give it a different name, icon, and app ID (`applicationId`), so people can tell it apart from the official app and don't bring its problems here.
 
 ### Third-party code
 
-Scraffold includes code from other projects, which stays under its own license:
+Scaffandor includes code from other projects, which stays under its own license:
 
 | Component | License |
 | --- | --- |
@@ -206,4 +208,4 @@ Scraffold includes code from other projects, which stays under its own license:
 | [OkHttp](https://github.com/square/okhttp) | Apache License 2.0 |
 | Kotlin and kotlinx.coroutines | Apache License 2.0 |
 
-The app lists these in **Settings → About Scraffold & Licenses**. Filter lists and the ad blocker's helper scripts are downloaded from their publishers at run time and are not part of Scraffold; each comes under its publisher's own license.
+The app lists these in **Settings → About Scaffandor & Licenses**. Filter lists and the ad blocker's helper scripts are downloaded from their publishers at run time and are not part of Scaffandor; each comes under its publisher's own license.

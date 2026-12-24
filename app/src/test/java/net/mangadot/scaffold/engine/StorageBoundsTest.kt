@@ -67,9 +67,11 @@ class StorageBoundsTest {
     @Test
     fun cleansOldAndCurrentUpdateApksOnly() {
         val current = Updates.versionCodeOf("1.1.0-beta")!!
-        assertTrue(Updates.shouldDeleteUpdateApk("Scraffold-v1.0.3-beta.apk", current))
+        assertTrue(Updates.shouldDeleteUpdateApk("Scaffandor-v1.0.3-beta.apk", current))
+        assertTrue(Updates.shouldDeleteUpdateApk("Scaffandor-v1.1.0-beta.apk", current))
+        assertFalse(Updates.shouldDeleteUpdateApk("Scaffandor-v1.1.0.apk", current))
+        assertFalse(Updates.shouldDeleteUpdateApk("Scaffandor-v1.2.0-beta.apk", current))
         assertTrue(Updates.shouldDeleteUpdateApk("Scraffold-v1.1.0-beta.apk", current))
-        assertFalse(Updates.shouldDeleteUpdateApk("Scraffold-v1.1.0.apk", current))
         assertFalse(Updates.shouldDeleteUpdateApk("Scraffold-v1.2.0-beta.apk", current))
         assertFalse(Updates.shouldDeleteUpdateApk("other-file.apk", current))
     }

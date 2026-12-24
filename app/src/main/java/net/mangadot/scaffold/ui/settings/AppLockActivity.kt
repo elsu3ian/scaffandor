@@ -10,7 +10,7 @@ import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.ui.theme.CosmicActivity
 
 /**
- * Gatekeeper activity for locked launches that leave Scraffold's own WebView (such as Custom Tab
+ * Gatekeeper activity for locked launches that leave Scaffandor's own WebView (such as Custom Tab
  * launches from the shelf or home-screen folder widget).
  */
 class AppLockActivity : CosmicActivity() {

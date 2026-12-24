@@ -75,7 +75,7 @@ class WebNotifications private constructor(
         if (now - lastPostedAt < MIN_INTERVAL_MS) return
         lastPostedAt = now
 
-        val cleanTitle = title.orEmpty().trim().take(MAX_TITLE).ifEmpty { appNameProvider().ifEmpty { "Scraffold" } }
+        val cleanTitle = title.orEmpty().trim().take(MAX_TITLE).ifEmpty { appNameProvider().ifEmpty { "Scaffandor" } }
         val cleanBody = body.orEmpty().trim().take(MAX_BODY)
         val cleanTag = tag.orEmpty().trim().take(64).ifEmpty { null }
         val notifId = cleanTag?.hashCode() ?: nextId.incrementAndGet()
@@ -90,7 +90,7 @@ class WebNotifications private constructor(
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(cleanTitle)
                 .setContentText(cleanBody)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(cleanBody))
@@ -135,7 +135,7 @@ class WebNotifications private constructor(
                 "Web app notifications",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Notifications sent by open web apps in Scraffold"
+                description = "Notifications sent by open web apps in Scaffandor"
             }
             manager.createNotificationChannel(channel)
         }

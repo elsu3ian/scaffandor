@@ -466,7 +466,7 @@ class MainActivity : CosmicActivity() {
     private fun guideSteps() = listOfNotNull(
         ShelfGuide.Step(
             binding.fabAddApp, "Add a web app",
-            "Tap + and enter a site's address. Scraffold reads the site's own app details, like its name, icon " +
+            "Tap + and enter a site's address. Scaffandor reads the site's own app details, like its name, icon " +
                 "and colors, and puts it on your shelf as an app of its own."
         ),
         binding.rvShelf.getChildAt(0)?.let { firstApp ->
@@ -505,7 +505,7 @@ class MainActivity : CosmicActivity() {
                 "it up and down, or across to the other side.\n\n" +
                 "• Pull down at the top of a page, or swipe down with two fingers, to reload. Swipe sideways " +
                 "with two fingers to go back and forward.\n\n" +
-                "• Add the Scraffold folder widget to your home screen to open your apps from there."
+                "• Add the Scaffandor folder widget to your home screen to open your apps from there."
         )
     )
 

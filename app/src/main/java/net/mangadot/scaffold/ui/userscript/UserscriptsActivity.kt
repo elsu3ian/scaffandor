@@ -301,7 +301,7 @@ class UserscriptsActivity : CosmicActivity() {
     private fun showDeleteDialog(script: ScriptEntity) {
         AlertDialog.Builder(this)
             .setTitle("Delete Userscript")
-            .setMessage("Delete '${script.name}' and its stored values from Scraffold?")
+            .setMessage("Delete '${script.name}' and its stored values from Scaffandor?")
             .setPositiveButton("Delete") { _, _ ->
                 lifecycleScope.launch {
                     ScriptInstaller.delete(this@UserscriptsActivity, scriptRepository, script.id)

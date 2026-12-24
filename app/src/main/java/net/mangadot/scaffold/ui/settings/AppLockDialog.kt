@@ -43,8 +43,8 @@ object AppLockDialog {
 
         var ignoreGlobalChange = false
         addSwitchRow(
-            "Lock Scraffold",
-            "Require biometrics or device PIN to open Scraffold and all web apps.",
+            "Lock Scaffandor",
+            "Require biometrics or device PIN to open Scaffandor and all web apps.",
             AppLock.isGlobalEnabled(activity)
         ) { sw, checked ->
             if (ignoreGlobalChange) return@addSwitchRow

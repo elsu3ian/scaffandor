@@ -302,7 +302,7 @@ object AppLock {
                 // Keep the opaque cover mounted so dismissed prompts never expose content
             }
         })
-        val title = if (appId.isNullOrEmpty()) "Unlock Scraffold" else "Unlock app"
+        val title = if (appId.isNullOrEmpty()) "Unlock Scaffandor" else "Unlock app"
         val subtitle = "Verify with biometrics or device PIN to continue"
         prompt.authenticate(buildPromptInfo(title, subtitle))
     }
@@ -340,7 +340,7 @@ object AppLock {
             setPadding((28 * d).toInt(), (28 * d).toInt(), (28 * d).toInt(), (28 * d).toInt())
         }
         val title = TextView(activity).apply {
-            text = if (appId.isNullOrEmpty()) "Scraffold is locked" else "App is locked"
+            text = if (appId.isNullOrEmpty()) "Scaffandor is locked" else "App is locked"
             setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
             textSize = 20f
             setTypeface(null, android.graphics.Typeface.BOLD)

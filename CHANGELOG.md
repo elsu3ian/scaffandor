@@ -1,6 +1,14 @@
-# Scraffold Changelog
+# Scaffandor Changelog
 
-What changed in each version of Scraffold.
+What changed in each version of Scaffandor, which was called Scraffold up to 1.1.0-beta.
+
+---
+
+## [Unreleased]
+
+### Changed
+- **New name**: Scraffold is now Scaffandor. It's the same app, so it updates over Scraffold and keeps your apps, logins and settings. Backups made in Scraffold still restore.
+- **New logo**: A sharp S with a green lightning bolt, on the app icon, the About screen and notifications. Notifications from your apps now show the logo's shape instead of a plain blob, and the icon can follow your phone's theme colors on Android 13 and newer.
 
 ---
 

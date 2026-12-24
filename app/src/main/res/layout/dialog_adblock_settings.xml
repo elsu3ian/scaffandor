@@ -94,7 +94,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="When it's on, Scraffold stops ads, trackers and pop-ups in your apps and the browser, using well-known public block lists that update by themselves. Pages load faster and use less data."
+            android:text="When it's on, Scaffandor stops ads, trackers and pop-ups in your apps and the browser, using well-known public block lists that update by themselves. Pages load faster and use less data."
             android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:lineSpacingExtra="2dp" />
