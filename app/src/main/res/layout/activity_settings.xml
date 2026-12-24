@@ -726,7 +726,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Clear them by themselves at 500 MB"
+                        android:text="Clear them by themselves at 300 MB"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp"
                         android:textStyle="bold" />

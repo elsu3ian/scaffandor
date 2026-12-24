@@ -4,11 +4,41 @@ What changed in each version of Scaffandor, which was called Scraffold up to 1.1
 
 ---
 
-## [Unreleased]
+## [1.2.0-beta] - 2026-12-24
+
+### Added
+- **App lock**: Ask for your fingerprint, face or screen lock before Scaffandor opens, or only for the apps you choose. It can lock again as soon as you leave, or after 1, 5 or 15 minutes. Locked screens can also be hidden in Recents, which blocks screenshots of them too. Find it in Settings, and in each app's settings under Require unlock.
+- **Incognito tabs**: Open one from the browser menu or the tab list. Pages you visit there stay out of your history, and their cookies and data are erased when you close the last incognito tab. This needs a recent Android System WebView; on an older one, incognito tabs only stay out of your history.
+- **Picture-in-Picture**: Leave an app while its video is fullscreen and the video carries on in a small window.
+- **Notifications from sites**: While a web app is running, its notifications arrive as normal Android ones.
+- **Categories**: Sort your apps into groups such as Social or Work, and show one group at a time on the shelf.
+- **Home screen shortcuts**: Hold an app on the shelf to put it on your home screen by itself.
+- **Share links to Scaffandor**: Share a link from any app, then open it in the browser or add it to your shelf.
+- **Find in page**: Search for words on the page, in your apps and in the browser.
+- **Force dark mode and custom CSS**: Darken a site that has no dark theme, or change how it looks with your own CSS, one app at a time.
+- **Allowed extra domains**: List other sites, such as a sign-in page, that should open inside an app instead of in the browser on top.
+- **Change an app's address and icon**: Both can now be edited in the app's settings, and the icon can be put back to the site's own.
+- **Open blocked sites in another browser**: When Cloudflare refuses to show a site inside an app, Scaffandor offers to open it in Chrome, Brave or Microsoft Edge. You can set an app to always open that way, and pick the browser in Settings.
+- **Keyboard shortcuts**: With a keyboard connected, Ctrl+R or F5 reloads, Ctrl+F finds in the page, and Alt with the left or right arrow goes back or forward. In the browser, Ctrl+T opens a tab and Ctrl+L goes to the address bar.
+- **Script console**: See what your userscripts log and which errors they hit, from the page's userscript menu.
+- **More userscripts and web apps work**: Scripts can use more of Tampermonkey's functions, and sites that need shared workers, such as some Matrix chat apps, can now run.
 
 ### Changed
 - **New name**: Scraffold is now Scaffandor. It's the same app, so it updates over Scraffold and keeps your apps, logins and settings. Backups made in Scraffold still restore.
-- **New logo**: A sharp S with a green lightning bolt, on the app icon, the About screen and notifications. Notifications from your apps now show the logo's shape instead of a plain blob, and the icon can follow your phone's theme colors on Android 13 and newer.
+- **New logo**: A sharp S with a green lightning bolt, on the app icon, the About screen and notifications from sites. The icon can follow your phone's theme colors on Android 13 and newer.
+- **Closing an app really closes it**: Swipe an app away in Recents and it opens on its first page next time, like any other Android app. If you only leave it, your page is still there when you come back.
+- **Cookies from other sites are now accepted unless you turn them off**: Many sign-in pages and embedded players need them. To block them, turn off Accept cookies from other sites in Settings or in an app's own settings. The browser always accepts them.
+- **Fewer switches to the mobile version**: In desktop mode, Scaffandor now lets Cloudflare's check do its work first. It only offers the mobile version once the check has come back three times within two minutes.
+- **Backups hold more**: Your own filters, the sites where you turned blocking off, separate logins and your choice of browser for blocked sites are now saved too. Older backups still restore.
+- **Safer script updates**: Script updates only download over a secure connection, and one that wants more access asks you first.
+- **Less battery and storage**: Pages do less work in the background. The ad blocker's files are compressed, and temporary files clear themselves at 300 MB instead of 500 MB.
+
+### Fixed
+- Playback pauses when you unplug your headphones or they disconnect.
+- You can pick several files at once when a site lets you upload more than one, and uploads also work in the browser that opens on top of an app.
+- Your apps list and browser history are no longer included in Android's own cloud backup or copied to a new phone. Use Scaffandor's backup file to move them.
+- Sites can no longer use special links to make the browser open unsafe addresses.
+- Going to a new address while a browser tab is still starting no longer opens the tab's old page instead.
 
 ---
 

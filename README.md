@@ -22,7 +22,7 @@
 
 ## Overview
 
-Scaffandor is a native Android container for web apps. Add a site once and it gets its own place on your shelf and its own task in Recents. It opens without browser bars and comes back exactly where you left it.
+Scaffandor is a native Android container for web apps. Add a site once and it gets its own place on your shelf and its own task in Recents. It opens without browser bars and behaves like any other app.
 
 It's like installing a site as a PWA, but it works for any site, including ones that don't offer a PWA, and each app can keep its own login. An ad blocker, a Tampermonkey-style userscript engine, background playback with proper media controls, and a tabbed browser are all included. There are no accounts and no analytics.
 
@@ -36,7 +36,7 @@ If you've used Hermit or Native Alpha, Scaffandor does the same job, with ad blo
 ### Web apps
 
 - **Its own app:** each site gets a shelf icon, an entry in Recents, and a full-screen window without browser bars.
-- **Picks up where you left off:** leave an app and it returns to the page you were on. Pressing back all the way out starts it fresh next time.
+- **Opens and closes like a real app:** leave an app and your page is still there when you come back. Close it, from Recents or by pressing back all the way out, and it starts fresh next time.
 - **Shared or separate logins:** apps share sign-ins by default, so signing in once works everywhere. Turn on **Separate login** for an app to keep a second account in it.
 - **Per-app settings:** JavaScript, cookies, ad blocking, fullscreen, desktop mode, zoom, data saver, location, camera, microphone, and protected media.
 - **Clear cache or clear data** for one app from its hold menu, without touching the others.
@@ -94,7 +94,7 @@ The filter engine is Brave's [adblock-rust](https://github.com/brave/adblock-rus
 
 - Export and import your settings and web apps as a backup file. Logins aren't included, for your safety.
 - Optional multi-finger gestures for reloading, moving through pages, and switching apps.
-- Automatic cache clearing at 500 MB that keeps your logins and cookies.
+- Automatic cache clearing at 300 MB that keeps your logins and cookies.
 - A pop-up when a new version is out, and an update check in the About screen.
 
 ## Installation
