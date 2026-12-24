@@ -28,7 +28,7 @@ object AppData {
     }
 
     /**
-     * Signs it out and erases what its site stored on the phone, and where it left off. An app that
+     * Signs it out, closes it and erases what its site stored on the phone. An app that
      * keeps its own login loses all of it; one that shares sign-ins loses only its own site's, so
      * other apps stay signed in. Call on the main thread.
      */

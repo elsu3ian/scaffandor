@@ -27,6 +27,8 @@ class ScaffoldApplication : Application() {
         net.mangadot.scaffold.ui.theme.CosmicAccent.load(this)
         // Left by the theme before it moved to scraffold_cosmic
         deleteSharedPreferences("scraffold_cosmic_theme")
+        // Kept by versions that opened a closed app on its last page
+        deleteSharedPreferences("scraffold_last_page")
         // Safe cold-start cache maintenance runs before any WebView opens Chromium SimpleCache FDs
         val autoPurge = getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(SettingsActivity.KEY_AUTO_PURGE, true)

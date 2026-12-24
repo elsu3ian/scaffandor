@@ -90,6 +90,7 @@ class WebContainerActivity : CosmicActivity() {
     private lateinit var pageZoom: PageZoom
     private var restoredState: Bundle? = null
     private var rendererGone = false
+    private var lastPage: String? = null
     private var appliedTheme: CosmicTheme? = null
     private var appliedSettings: WebAppSettings? = null
     private var appliedScripts: List<Pair<String, Long>> = emptyList()
@@ -106,6 +107,7 @@ class WebContainerActivity : CosmicActivity() {
         const val EXTRA_APP_ID = "extra_app_id"
         const val EXTRA_APP_URL = "extra_app_url"
         const val EXTRA_APP_NAME = "extra_app_name"
+        private const val KEY_LAST_PAGE = "last_page"
     }
 
     override fun lockAppId(): String? = AppTasks.appId(intent).takeIf { it.isNotEmpty() }
@@ -127,6 +129,7 @@ class WebContainerActivity : CosmicActivity() {
             appliedTheme = theme
         }
         restoredState = savedInstanceState
+        lastPage = savedInstanceState?.getString(KEY_LAST_PAGE)
 
         val db = AppDatabase.getInstance(this)
         webAppRepository = WebAppRepository(db.webAppDao())
@@ -341,7 +344,10 @@ class WebContainerActivity : CosmicActivity() {
     /** Leaves this app running behind the shelf, so opening it again continues where it was. */
     private fun goToShelf() = AppTasks.goToShelf(this)
 
-    /** Where to continue if Android ends this app before it is reopened. */
+    /**
+     * Where to continue if the page crashes, or Android ends it while it waits in the background. It goes
+     * with the app's entry in Recents, so an app that was closed opens at its start page, like any other.
+     */
     private fun rememberPage() {
         val app = currentApp ?: return
         if (isFinishing) return
@@ -351,7 +357,7 @@ class WebContainerActivity : CosmicActivity() {
         // A sign-in or security check elsewhere isn't a page to come back to
         if (host != appHost && !host.endsWith(".$appHost")) return
         if (url.contains("__cf_chl")) return
-        AppTasks.saveLastPage(this, app.id, url)
+        lastPage = url
     }
 
     /** Settings can change on the shelf while this app waits behind it. */
@@ -607,8 +613,7 @@ class WebContainerActivity : CosmicActivity() {
 
             // Start navigation
             val keepHttp = settings.allowHttp || app.url.startsWith("http://", ignoreCase = true)
-            val target = intent.getStringExtra(EXTRA_NAVIGATE_URL) ?: AppTasks.lastPage(this@WebContainerActivity, appId)
-                ?: app.startUrl ?: app.url
+            val target = lastPage ?: intent.getStringExtra(EXTRA_NAVIGATE_URL) ?: app.startUrl ?: app.url
             val startUrl = if (keepHttp) target else target.replaceFirst("http://", "https://")
             binding.deckWebview.loadUrl(startUrl)
         }
@@ -662,8 +667,7 @@ class WebContainerActivity : CosmicActivity() {
                 } else if (binding.deckWebview.canGoBack()) {
                     binding.deckWebview.goBack()
                 } else {
-                    // Backing all the way out is the one way to leave for good, so the next open starts fresh
-                    currentApp?.let { AppTasks.forgetLastPage(this@WebContainerActivity, it.id) }
+                    // Backing all the way out closes the app, so the next open starts fresh
                     goToShelf()
                     finishAndRemoveTask()
                 }
@@ -741,6 +745,7 @@ class WebContainerActivity : CosmicActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (!rendererGone) binding.deckWebview.saveState(outState)
+        lastPage?.let { outState.putString(KEY_LAST_PAGE, it) }
     }
 
     override fun onDestroy() {

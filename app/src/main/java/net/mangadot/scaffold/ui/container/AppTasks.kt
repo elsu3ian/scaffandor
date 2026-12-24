@@ -19,7 +19,6 @@ import net.mangadot.scaffold.ui.shelf.MainActivity
  */
 object AppTasks {
 
-    private const val LAST_PAGE_PREFS = "scraffold_last_page"
     private const val BROWSER_TASK = "scraffold://browser"
 
     /** The address is what tells Android which task an app belongs to. */
@@ -65,7 +64,7 @@ object AppTasks {
         }
     }
 
-    /** Brings the app back as it was left. Only a task it no longer has gets started afresh. */
+    /** Brings an app that is still open back as it was left. A closed one starts at its start page. */
     fun open(activity: Activity, app: WebAppEntity) = open(activity, app.id, app.url, app.name)
 
     fun open(activity: Activity, appId: String, url: String, name: String) {
@@ -109,7 +108,6 @@ object AppTasks {
     /** Closes its open page, and it opens next time at its start page. */
     fun restart(context: Context, appId: String) {
         find(context, appId)?.finishAndRemoveTask()
-        forgetLastPage(context, appId)
     }
 
     private fun find(context: Context, appId: String) = findByUri(context, taskUri(appId))
@@ -119,17 +117,5 @@ object AppTasks {
             // A task can end while this looks through them
             runCatching { task.taskInfo.baseIntent.data == uri }.getOrDefault(false)
         }
-    }
-
-    fun lastPage(context: Context, appId: String): String? {
-        return context.getSharedPreferences(LAST_PAGE_PREFS, Context.MODE_PRIVATE).getString(appId, null)
-    }
-
-    fun saveLastPage(context: Context, appId: String, url: String) {
-        context.getSharedPreferences(LAST_PAGE_PREFS, Context.MODE_PRIVATE).edit().putString(appId, url).apply()
-    }
-
-    fun forgetLastPage(context: Context, appId: String) {
-        context.getSharedPreferences(LAST_PAGE_PREFS, Context.MODE_PRIVATE).edit().remove(appId).apply()
     }
 }
