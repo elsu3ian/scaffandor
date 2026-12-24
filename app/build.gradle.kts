@@ -68,7 +68,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "net.mangadot.scaffold"
+        // WebView names this to every site it opens. The code's own package, the namespace above, stays as it was
+        applicationId = "dev.elsu3ian.scaffandor"
         minSdk = 26
         targetSdk = 35
         // The one line to change for a release

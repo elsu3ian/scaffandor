@@ -608,6 +608,9 @@ class WebContainerActivity : CosmicActivity() {
                 showScriptHud(matching)
             }
 
+            // A site's scriptlets have to be in place before its page starts
+            if (settings.adblock) adBlockEngine.awaitLoaded()
+
             // Android ended this page while it was in the background: bring back its history too
             if (restoredState?.let(binding.deckWebview::restoreState) != null) return@launch
 

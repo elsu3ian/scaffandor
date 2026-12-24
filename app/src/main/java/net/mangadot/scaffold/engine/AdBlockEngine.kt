@@ -119,6 +119,11 @@ class AdBlockEngine private constructor(private val context: Context) {
         Log.i(TAG, "Loaded $ruleCount rules in ${SystemClock.elapsedRealtime() - started} ms")
     }
 
+    /** Waits, for a while at most, until the lists from last time are in. Call before an app's first page. */
+    suspend fun awaitLoaded() {
+        withContext(Dispatchers.IO) { firstLoad.await(FIRST_LOAD_WAIT_MS, TimeUnit.MILLISECONDS) }
+    }
+
     /** Builds again with the person's own filters, once they've changed. */
     fun userRulesChanged(then: (() -> Unit)? = null) {
         scope.launch {

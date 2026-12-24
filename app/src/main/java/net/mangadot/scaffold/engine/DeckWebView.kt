@@ -3,11 +3,13 @@ package net.mangadot.scaffold.engine
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.WebBackForwardList
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.UserAgentMetadata
@@ -476,6 +478,22 @@ class DeckWebView @JvmOverloads constructor(
         beforeNavigation(url)
         shield?.prepare(url)
         super.loadUrl(url, additionalHttpHeaders)
+    }
+
+    // The shield may have been turned on since the page loaded
+    override fun reload() {
+        url?.let { shield?.prepare(it) }
+        super.reload()
+    }
+
+    /**
+     * Pages brought back load without [loadUrl], and so does going back to an earlier one. A site such
+     * as YouTube, which hardly ever loads a second page, would go on without its scriptlets.
+     */
+    override fun restoreState(inState: Bundle): WebBackForwardList? {
+        val pages = super.restoreState(inState) ?: return null
+        for (i in 0 until pages.size) pages.getItemAtIndex(i).url?.let { shield?.prepare(it) }
+        return pages
     }
 
     /**

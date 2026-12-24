@@ -281,6 +281,7 @@ class QuickBrowserActivity : CosmicActivity() {
             val enabled = scripts.getEnabledScriptsList()
             appliedScripts = enabled.map { it.id to it.updatedAt }
             engine.register(web, enabled)
+            if (adblock) adBlockEngine.awaitLoaded()
             if (tab.web !== web) return@launch
             if (state?.let(web::restoreState) != null && isWebPage(web.url.orEmpty())) return@launch
             val target = tab.url

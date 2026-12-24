@@ -62,6 +62,8 @@ object FilterLists {
     private const val KEY_MODIFIED_PREFIX = "mod_"
     private val MAX_AGE_MS = TimeUnit.DAYS.toMillis(4)
     private val RETRY_AFTER_MS = TimeUnit.HOURS.toMillis(6)
+    // Without the scriptlets, ads inside videos on YouTube and the like get through, so those are tried for sooner
+    private val RETRY_MISSING_MS = TimeUnit.MINUTES.toMillis(15)
     private const val MAX_LIST_BYTES = 20L * 1024 * 1024
     private const val MIN_LIST_LINES = 20
 
@@ -167,8 +169,9 @@ object FilterLists {
 
     fun isDue(context: Context): Boolean {
         val now = System.currentTimeMillis()
-        val stale = now - lastUpdated(context) > MAX_AGE_MS || files(context).size < LISTS.size || resources(context).size < RESOURCE_FILES.size
-        return stale && now - prefs(context).getLong(KEY_ATTEMPTED, 0L) > RETRY_AFTER_MS
+        val missing = files(context).size < LISTS.size || resources(context).size < RESOURCE_FILES.size
+        val stale = missing || now - lastUpdated(context) > MAX_AGE_MS
+        return stale && now - prefs(context).getLong(KEY_ATTEMPTED, 0L) > if (missing) RETRY_MISSING_MS else RETRY_AFTER_MS
     }
 
     /** A list that fails keeps its last good copy. Uses ETag / Last-Modified to skip unchanged lists. */

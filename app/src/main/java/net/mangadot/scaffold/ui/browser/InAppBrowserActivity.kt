@@ -260,6 +260,7 @@ class InAppBrowserActivity : CosmicActivity() {
             scriptEngine.attach(binding.browserWebview, appId)
             val active = if (intent.getBooleanExtra(EXTRA_USERSCRIPTS, true)) scripts.getEnabledScriptsList() else emptyList()
             scriptEngine.register(binding.browserWebview, active)
+            if (adblock) adBlockEngine.awaitLoaded()
             if (savedInstanceState != null) {
                 binding.browserWebview.restoreState(savedInstanceState)
             } else {
