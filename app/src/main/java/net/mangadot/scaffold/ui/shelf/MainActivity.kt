@@ -59,6 +59,7 @@ class MainActivity : CosmicActivity() {
     private var pendingIncomingIntent: Intent? = null
     private var reopenCosmicDialog = false
     private var shelfShown = false
+    private var greeted = false
 
     private var appliedTheme: CosmicTheme? = null
 
@@ -249,6 +250,9 @@ class MainActivity : CosmicActivity() {
         runAutoPurge()
         AppProfiles.deletePending(this)
         adBlockEngine.updateListsIfDue()
+        // Coming back to an open shelf looks for an update too. The first time, greet does, once the apps are up.
+        // Posted, so a guide asked for on the way back is up first.
+        if (greeted) binding.rvShelf.post(::offerUpdate)
     }
 
     private fun runAutoPurge() {
@@ -426,13 +430,22 @@ class MainActivity : CosmicActivity() {
 
     /** The guide the first time, or when Settings asks for it; otherwise news of an update, if there is one. */
     private fun greet() {
+        greeted = true
         if (intent.action == Intent.ACTION_SEND || intent.hasExtra(EXTRA_LAUNCH_APP_ID)) return
         val prefs = getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE)
         if (intent.getBooleanExtra(EXTRA_SHOW_GUIDE, false) || !prefs.getBoolean(KEY_GUIDE_SEEN, false)) {
             showGuide()
         } else {
-            Updates.offerIfDue(this, lifecycleScope)
+            offerUpdate()
         }
+    }
+
+    /** News of an update, unless the guide is up or the shelf was only opened to pass something on. */
+    private fun offerUpdate() {
+        if (guide != null || demoShown || isFinishing) return
+        if (intent.action == Intent.ACTION_SEND || intent.hasExtra(EXTRA_LAUNCH_APP_ID)) return
+        if (!getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE).getBoolean(KEY_GUIDE_SEEN, false)) return
+        Updates.offerIfDue(this, lifecycleScope)
     }
 
     private fun showGuide() {

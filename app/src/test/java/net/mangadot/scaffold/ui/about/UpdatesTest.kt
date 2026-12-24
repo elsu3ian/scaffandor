@@ -21,6 +21,28 @@ class UpdatesTest {
     }
 
     @Test
+    fun looksAgainAfterAWhile() {
+        val now = 1_000_000_000L
+        assertTrue(Updates.isDue(now, 0, Updates.CHECK_EVERY_MS))
+        assertFalse(Updates.isDue(now, now, Updates.CHECK_EVERY_MS))
+        assertFalse(Updates.isDue(now, now - Updates.CHECK_EVERY_MS + 1, Updates.CHECK_EVERY_MS))
+        assertTrue(Updates.isDue(now, now - Updates.CHECK_EVERY_MS, Updates.CHECK_EVERY_MS))
+        // The clock was set back after the last look
+        assertTrue(Updates.isDue(now, now + 1, Updates.CHECK_EVERY_MS))
+    }
+
+    @Test
+    fun leavesSkippedAndPutOffVersionsAlone() {
+        val now = 1_000_000_000L
+        assertTrue(Updates.isWanted(102029, skipped = 0, later = 0, laterAt = 0, now = now))
+        assertFalse(Updates.isWanted(102029, skipped = 102029, later = 0, laterAt = 0, now = now))
+        assertFalse(Updates.isWanted(102029, skipped = 0, later = 102029, laterAt = now - 1, now = now))
+        assertTrue(Updates.isWanted(102029, skipped = 0, later = 102029, laterAt = now - Updates.LATER_MS, now = now))
+        // Putting off or skipping one version says nothing about the next
+        assertTrue(Updates.isWanted(102039, skipped = 102029, later = 102029, laterAt = now, now = now))
+    }
+
+    @Test
     fun trustedApkUrlValidation() {
         val direct = Updates.releaseApkUrl("elsu3ian/scaffandor", "1.2.1")
         assertEquals(

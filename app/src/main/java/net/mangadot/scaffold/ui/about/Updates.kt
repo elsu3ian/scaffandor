@@ -26,6 +26,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleCoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.BuildConfig
@@ -35,6 +36,7 @@ import net.mangadot.scaffold.ui.browser.ExternalLinks
 import net.mangadot.scaffold.ui.theme.CosmicCard
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import java.lang.ref.WeakReference
 
 /**
  * Finds newer builds, says what's new in them, and installs them. Builds are published from main rather than
@@ -73,21 +75,41 @@ object Updates {
         }
     }
 
+    private var looking: Job? = null
+    private var offered: WeakReference<Dialog>? = null
+
     /**
-     * Looks on the home screen at most every [CHECK_EVERY_MS], quietly, and offers a newer build unless it was
-     * skipped. A failed look waits for the next time like any other.
+     * Looks each time the home screen comes up, at most every [CHECK_EVERY_MS], quietly, and offers a newer build
+     * unless it was skipped or put off. Only a look that got an answer counts: one that failed, or whose card went
+     * away with its screen, is made again next time.
      */
     fun offerIfDue(activity: Activity, scope: LifecycleCoroutineScope) {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong(KEY_LAST_CHECK, 0) < CHECK_EVERY_MS) return
-        prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
-        scope.launch {
-            val found = latest(activity) as? Check.Available ?: return@launch
-            if (found.code == prefs.getInt(KEY_SKIPPED, 0) || activity.isFinishing || activity.isDestroyed) return@launch
-            offer(activity, found, canSkip = true)
+        if (!isDue(System.currentTimeMillis(), prefs.getLong(KEY_LAST_CHECK, 0), CHECK_EVERY_MS)) return
+        if (looking?.isActive == true) return
+        // The card is still up from last time. One left by a screen that's gone, after a rotation say, doesn't count.
+        if (offered?.get()?.let { it.isShowing && it.ownerActivity === activity } == true) return
+        looking = scope.launch {
+            val result = latest(activity)
+            if (result is Check.Failed || activity.isFinishing || activity.isDestroyed) return@launch
+            val now = System.currentTimeMillis()
+            if (result is Check.Available && isWanted(
+                    result.code, prefs.getInt(KEY_SKIPPED, 0), prefs.getInt(KEY_LATER, 0), prefs.getLong(KEY_LATER_AT, 0), now
+                )
+            ) {
+                offer(activity, result, canSkip = true)
+            } else {
+                prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
+            }
         }
     }
+
+    /** Whether [every] has passed since [last]. A [last] in the future, from a clock set back, is due too. */
+    internal fun isDue(now: Long, last: Long, every: Long): Boolean = now - last !in 0 until every
+
+    /** Whether to offer version [code] by itself: not when it was skipped, nor within [LATER_MS] of putting it off. */
+    internal fun isWanted(code: Int, skipped: Int, later: Int, laterAt: Long, now: Long): Boolean =
+        code != skipped && (code != later || isDue(now, laterAt, LATER_MS))
 
     /** Says what's new in [found] and offers to install it, on the same card as the shelf guide. */
     fun offer(activity: Activity, found: Check.Available, canSkip: Boolean) {
@@ -95,6 +117,12 @@ object Updates {
         val pad = (16 * density).toInt()
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setOwnerActivity(activity)
+        // However it's closed, the home screen leaves this version alone for a while
+        dialog.setOnDismissListener {
+            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(KEY_LATER, found.code).putLong(KEY_LATER_AT, System.currentTimeMillis()).apply()
+        }
 
         val notes = CosmicCard.body(activity).apply {
             text = found.notes ?: "A new version is ready to install."
@@ -151,6 +179,7 @@ object Updates {
             setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
         }
         dialog.show()
+        offered = WeakReference(dialog)
     }
 
     private var activeReceiver: BroadcastReceiver? = null
@@ -238,7 +267,7 @@ object Updates {
         if (start < 0) return null
         val section = lines.drop(start + 1).takeWhile { !it.startsWith("## ") && it.trim() != "---" }
         val notes = SpannableStringBuilder()
-        for (line in section.map { it.trim() }.filter { it.isNotEmpty() }) {
+        for (line in section.map { it.trim().removePrefix("> ") }.filter { it.isNotEmpty() }) {
             if (notes.isNotEmpty()) notes.append("\n\n")
             when {
                 line.startsWith("### ") -> bold(notes, line.removePrefix("### "))
@@ -325,7 +354,11 @@ object Updates {
     private const val PREFS = "updates"
     private const val KEY_LAST_CHECK = "last_check"
     private const val KEY_SKIPPED = "skipped_version_code"
-    private const val CHECK_EVERY_MS = 12 * 60 * 60 * 1000L
+    private const val KEY_LATER = "later_version_code"
+    private const val KEY_LATER_AT = "later_at"
+    /** As long as GitHub keeps serving a copy of the build file, so looking more often would find nothing newer. */
+    internal const val CHECK_EVERY_MS = 5 * 60 * 1000L
+    internal const val LATER_MS = 12 * 60 * 60 * 1000L
     private const val STALE_APK_AGE_MS = 7L * 24 * 60 * 60 * 1000L
     private const val NOTES_SHARE = 0.4f
     private const val CARD_MARGIN_DP = 20

@@ -15,6 +15,8 @@ What changed in each version of Scaffandor, which was called Scraffold up to 1.1
 ### Fixed
 - **Ads in YouTube videos**: Ads came back after Android closed Scaffandor in the background and you opened it again, and stayed until you reloaded the page. The same could happen right after turning ad blocking on, or when an app opened before the block lists were ready.
 - If the ad blocker's scripts fail to download, Scaffandor tries again after 15 minutes instead of 6 hours.
+- **Update notices show up sooner**: Scaffandor looks for a new version each time you open it or come back to it. Before, it looked only once every 12 hours, and a look without internet used up that turn. Closing the notice keeps that version quiet for 12 hours.
+- The notes in an update notice no longer start with a stray ">".
 
 ---
 
