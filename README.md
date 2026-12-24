@@ -38,21 +38,39 @@ If you've used Hermit or Native Alpha, Scaffandor does the same job, with ad blo
 - **Its own app:** each site gets a shelf icon, an entry in Recents, and a full-screen window without browser bars.
 - **Opens and closes like a real app:** leave an app and your page is still there when you come back. Close it, from Recents or by pressing back all the way out, and it starts fresh next time.
 - **Shared or separate logins:** apps share sign-ins by default, so signing in once works everywhere. Turn on **Separate login** for an app to keep a second account in it.
-- **Per-app settings:** JavaScript, cookies, ad blocking, fullscreen, desktop mode, zoom, data saver, location, camera, microphone, and protected media.
+- **Per-app settings:** address, icon, JavaScript, cookies, ad blocking, fullscreen, desktop mode, zoom, data saver, location, camera, microphone, and protected media.
+- **Force dark mode and custom CSS:** darken a site that has no dark theme, or restyle it yourself, one app at a time.
+- **Allowed extra domains:** list other sites, such as a sign-in page, that should open inside the app.
+- **Site notifications:** while an app is running, its site's notifications arrive as normal Android ones.
+- **Find in page,** in your apps and in the browser.
 - **Clear cache or clear data** for one app from its hold menu, without touching the others.
 - **Page and font size:** set for each app.
+- **Keyboard shortcuts:** Ctrl+R or F5 to reload, Ctrl+F to find, and Alt with the left or right arrow to go back or forward.
 - **Side bubble:** a floating button for reload, home, ad blocking, scripts, text size, desktop mode, and switching between apps.
+
+### App lock
+
+- Ask for your fingerprint, face, or screen lock before Scaffandor opens, or only for the apps you choose.
+- Locks again as soon as you leave, or after 1, 5, or 15 minutes.
+- Can hide locked screens in Recents, which blocks screenshots of them too.
 
 ### Background playback
 
 - Audio and video keep playing after you leave the app.
 - The notification and lock screen show the title, the channel or artist, and the cover, with a seek bar.
 - Previous and next skip tracks on sites with playlists, and jump 10 seconds back or forward everywhere else.
+- Leave an app while its video is fullscreen and it carries on in a small Picture-in-Picture window.
+- Playback pauses when your headphones are unplugged or disconnect.
 
 ### Desktop mode
 
 - Asks sites for their desktop version, the way Chrome on a phone does.
-- Cloudflare's "Verify you are human" check never accepts desktop mode from an app, because Android's WebView names the app in every request. When the check turns up, Scaffandor offers that site's mobile version instead, still laid out at desktop width.
+- On some sites, Cloudflare's "Verify you are human" check keeps coming back in desktop mode, because Android's WebView names the app in every request. If it comes back three times within two minutes, Scaffandor offers that site's mobile version instead, still laid out at desktop width.
+
+### Sites that block apps
+
+- When Cloudflare refuses to show a site inside an app, Scaffandor offers to open it in Chrome, Brave, or Microsoft Edge.
+- You can set an app to always open that way, and pick the browser in **Settings**.
 
 ### Usage
 
@@ -63,6 +81,9 @@ If you've used Hermit or Native Alpha, Scaffandor does the same job, with ad blo
 
 - **Folder widget:** a 2x2 home screen folder. Three big icons open apps directly, and the small icons open a panel with every app.
 - **Three layouts:** icons, grid, or list.
+- **Categories:** sort apps into groups such as Social or Work, and show one group at a time.
+- **Shortcuts:** put a single app on your home screen from its hold menu.
+- **Share to Scaffandor:** share a link from any app to open it in the browser or add it to your shelf.
 - **Your order:** sort by recent use, name, or date added, or drag apps into a custom order. The widget follows the same order.
 - **Themes:** change the accent colour and background.
 - **Refresh rate:** ask for 60, 90 or 120 Hz, or Adaptive, on phones that let apps choose. Rates a phone can't do are greyed out.
@@ -81,18 +102,20 @@ The filter engine is Brave's [adblock-rust](https://github.com/brave/adblock-rus
 ### Browser
 
 - Tabs that restore after the app closes.
+- Incognito tabs that stay out of your history. Their cookies and data are erased when you close the last one, which needs a recent Android System WebView.
 - History with a clear button.
 - Add the current page to your shelf in one tap.
 
 ### Userscripts
 
 - Scripts run at document start, before the page's own code.
-- Includes a script manager and an in-app editor.
+- Includes a script manager, an in-app editor, and a console that shows what scripts log.
+- Script updates that want more access ask you first.
 - Tampermonkey and Greasemonkey metadata and APIs are supported. See [Userscripts](#userscripts).
 
 ### Everything else
 
-- Export and import your settings and web apps as a backup file. Logins aren't included, for your safety.
+- Export and import your web apps, scripts, filters, and settings as a backup file. Logins aren't included, for your safety.
 - Optional multi-finger gestures for reloading, moving through pages, and switching apps.
 - Automatic cache clearing at 300 MB that keeps your logins and cookies.
 - A pop-up when a new version is out, and an update check in the About screen.
@@ -121,7 +144,7 @@ Install a script from a `.user.js` link or write one in the built-in editor. Scr
 | Type | Supported |
 | --- | --- |
 | Metadata | `@match`, `@include`, `@exclude`, `@run-at`, `@require`, `@resource`, `@connect` |
-| Storage | `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_addValueChangeListener`, `GM_removeValueChangeListener` |
+| Storage | `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_getValues`, `GM_setValues`, `GM_deleteValues`, `GM_addValueChangeListener`, `GM_removeValueChangeListener` |
 | Page | `GM_addStyle`, `GM_addElement`, `GM_setClipboard`, `GM_notification`, `GM_openInTab`, `GM_download` |
 | Network | `GM_xmlhttpRequest`, `GM.xmlHttpRequest` |
 | Resources | `GM_getResourceText`, `GM_getResourceURL` |
