@@ -4,7 +4,7 @@ What changed in each version of Scaffandor, which was called Scraffold up to 1.1
 
 ---
 
-## [Unreleased]
+## [1.3.0] - 2026-12-26
 
 ### Added
 - **Skip parts of YouTube videos**: Skips sponsors, intros, reminders to subscribe, the parts of music videos that aren't music, and more, as marked by viewers on SponsorBlock. Pick what to skip in the YouTube app's settings, under Skip parts of videos. It's off until you do, and every skip can be undone.
