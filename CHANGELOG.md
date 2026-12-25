@@ -27,6 +27,7 @@ What changed in each version of Scaffandor, which was called Scraffold up to 1.1
 - **New browser menus**: The menu has icons, with back, forward, bookmark, share and reload along the top. Holding a link or picture now also lets you open it in an incognito tab, share it, or copy a picture's address.
 - **History by day**: Browser history is grouped by day, and you can search it.
 - **Pages opened from a link in an app** have a menu too, with find in page, desktop site, share and copy link.
+- **Backups under the app's own name**: Backup files now say Scaffandor inside. Ones you made before still open.
 
 ### Fixed
 - **Crash when leaving some sites**: Sites that keep a lot of data in their page history could close the whole app, and stop its sound, the moment you left it or turned off the screen.

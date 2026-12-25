@@ -39,9 +39,21 @@ class BackupAndShieldTest {
 
         val own = BackupManager.asOwn(backup, "other-backup")!!
         assertEquals(setOf("scraffold_text_zoom", "unrelated"), own.settings.keys)
-        assertEquals("scraffold-backup", own.format)
+        assertEquals("scaffandor-backup", own.format)
 
         assertNull(BackupManager.asOwn(backup, null))
         assertNull(BackupManager.asOwn(backup, "something else"))
+    }
+
+    @Test
+    fun backupsGoByTheAppsNameAndOlderOnesStillOpen() {
+        assertEquals("scaffandor_shelf", BackupManager.nameInBackup("scraffold_shelf"))
+
+        val values = mapOf("view" to 1)
+        val now = BackupManager.BackupFile(settings = mapOf("scaffandor_shelf" to values))
+        val before = BackupManager.BackupFile(settings = mapOf("scraffold_shelf" to values))
+        assertEquals("scaffandor-backup", now.format)
+        assertEquals(mapOf("scraffold_shelf" to values), BackupManager.asOwn(now, "scaffandor-backup")!!.settings)
+        assertEquals(mapOf("scraffold_shelf" to values), BackupManager.asOwn(before, "scraffold-backup")!!.settings)
     }
 }

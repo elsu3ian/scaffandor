@@ -76,8 +76,8 @@ class BackupManager(private val context: Context) {
             icons = apps.mapNotNull { app ->
                 app.iconUrl?.let(::File)?.takeIf { it.exists() }?.let { app.id to encode(it) }
             }.toMap(),
-            settings = SETTINGS_FILES.associateWith { name ->
-                context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+            settings = SETTINGS_FILES.associate { name ->
+                nameInBackup(name) to context.getSharedPreferences(name, Context.MODE_PRIVATE).all
                     .filterValues { it is Boolean || it is Int }
                     .mapValues { it.value as Any }
             },
@@ -168,17 +168,22 @@ class BackupManager(private val context: Context) {
     private fun decode(text: String) = Base64.decode(text, Base64.NO_WRAP)
 
     companion object {
+        // The settings files on the phone keep the app's first name. A backup goes by the one it has now.
         private const val PREFIX = "scraffold_"
-        private const val FORMAT = "scraffold-backup"
+        private const val NAME = "scaffandor"
+        private const val FORMAT = "$NAME-backup"
         private const val VERSION = 2
         private val ANY_FORMAT = Regex("^([a-z]+)-backup$")
         private val SAFE_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$")
         private val WEB_ADDRESS = Regex("^https?://", RegexOption.IGNORE_CASE)
         private val SETTINGS_FILES = listOf("scraffold_global_prefs", "scraffold_web_defaults", "scraffold_cosmic", "scraffold_text_zoom", "scraffold_shelf", "scraffold_page_zoom", SponsorBlock.PREFS_NAME, YouTubeLook.PREFS_NAME)
 
+        internal fun nameInBackup(settingsFile: String) = "${NAME}_" + settingsFile.removePrefix(PREFIX)
+
         /**
-         * [backup] under this app's own names, or null when [format] isn't a backup's. Other apps with the
-         * same kind of backup put their name in front of the format and of each settings file.
+         * [backup] with its settings under the names they have on the phone, or null when [format] isn't a
+         * backup's. The app that made it, or the name this one had then, is in front of the format and of
+         * each settings file.
          */
         internal fun asOwn(backup: BackupFile, format: String?): BackupFile? {
             val name = ANY_FORMAT.matchEntire(format.orEmpty())?.groupValues?.get(1) ?: return null
