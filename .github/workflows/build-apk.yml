@@ -96,10 +96,6 @@ jobs:
             exit 1
           fi
           cp app/build/outputs/apk/release/app-release.apk Scaffandor-app-release.apk
-          # The same APK under the names earlier versions look for when they update: Scaffandor 1.2.0-beta,
-          # then Scraffold 1.1.0-beta and older
-          cp app/build/outputs/apk/release/app-release.apk Scaffandor-app-release-beta.apk
-          cp app/build/outputs/apk/release/app-release.apk Scraffold-app-release-beta.apk
 
       # The release page: the changelog's section for the version, under a title like "Scaffandor v1.2.1"
       - name: Release Title and Notes
@@ -124,10 +120,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: ${{ steps.notes.outputs.title }}
-          files: |
-            Scaffandor-app-release.apk
-            Scaffandor-app-release-beta.apk
-            Scraffold-app-release-beta.apk
+          files: Scaffandor-app-release.apk
           fail_on_unmatched_files: true
           body_path: release-notes.md
           draft: false
