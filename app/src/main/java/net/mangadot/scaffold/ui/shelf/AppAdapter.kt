@@ -1,5 +1,6 @@
 package net.mangadot.scaffold.ui.shelf
 
+import android.content.Context
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
@@ -24,7 +25,22 @@ class AppAdapter(
     private val onAppOptionsClick: (WebAppEntity) -> Unit
 ) : ListAdapter<WebAppEntity, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
 
-    enum class LayoutMode { ICONS, GRID, LIST }
+    enum class LayoutMode {
+        ICONS, GRID, LIST;
+
+        companion object {
+            private const val KEY_VIEW = "view"
+
+            fun load(context: Context): LayoutMode {
+                val saved = ShelfSort.prefs(context).getString(KEY_VIEW, null)
+                return entries.firstOrNull { it.name == saved } ?: ICONS
+            }
+
+            fun save(context: Context, mode: LayoutMode) {
+                ShelfSort.prefs(context).edit().putString(KEY_VIEW, mode.name).apply()
+            }
+        }
+    }
 
     var currentLayoutMode: LayoutMode = LayoutMode.ICONS
         set(value) {

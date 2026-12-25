@@ -64,6 +64,66 @@
         android:layout_marginVertical="8dp"
         android:background="@color/border_primary" />
 
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:text="SHOW APPS AS"
+        android:textColor="@color/accent_emerald"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:fontFamily="monospace"
+        android:letterSpacing="0.08" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/customize_view_icons"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="@string/view_icons"
+            android:textColor="@color/text_muted"
+            android:textSize="14sp"
+            android:background="@drawable/bg_tab_inactive" />
+
+        <TextView
+            android:id="@+id/customize_view_grid"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:gravity="center"
+            android:text="@string/view_grid"
+            android:textColor="@color/text_muted"
+            android:textSize="14sp"
+            android:background="@drawable/bg_tab_inactive" />
+
+        <TextView
+            android:id="@+id/customize_view_list"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:gravity="center"
+            android:text="@string/view_list"
+            android:textColor="@color/text_muted"
+            android:textSize="14sp"
+            android:background="@drawable/bg_tab_inactive" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="8dp"
+        android:background="@color/border_primary" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

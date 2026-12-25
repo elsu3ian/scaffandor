@@ -15,9 +15,11 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import net.mangadot.scaffold.R
@@ -59,18 +61,18 @@ class MediaPlaybackService : Service() {
         )
         session = MediaSession(this, "Scaffandor").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { current?.play() }
+                override fun onPlay() { awake()?.play() }
                 override fun onPause() { current?.pause() }
                 override fun onStop() { close() }
-                override fun onSkipToPrevious() { current?.previous() }
-                override fun onSkipToNext() { current?.next() }
-                override fun onRewind() { current?.previous() }
-                override fun onFastForward() { current?.next() }
-                override fun onSeekTo(pos: Long) { current?.seekTo(pos) }
+                override fun onSkipToPrevious() { awake()?.previous() }
+                override fun onSkipToNext() { awake()?.next() }
+                override fun onRewind() { awake()?.previous() }
+                override fun onFastForward() { awake()?.next() }
+                override fun onSeekTo(pos: Long) { awake()?.seekTo(pos) }
                 override fun onCustomAction(action: String, extras: android.os.Bundle?) {
                     when (action) {
-                        ACTION_BACK -> current?.previous()
-                        ACTION_FORWARD -> current?.next()
+                        ACTION_BACK -> awake()?.previous()
+                        ACTION_FORWARD -> awake()?.next()
                         else -> close()
                     }
                 }
@@ -83,9 +85,9 @@ class MediaPlaybackService : Service() {
         // Android holds the app to showing a notification, even when it's about to go away again
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         when (intent?.action) {
-            ACTION_TOGGLE -> current?.let { if (it.isPlaying) it.pause() else it.play() }
-            ACTION_BACK -> current?.previous()
-            ACTION_FORWARD -> current?.next()
+            ACTION_TOGGLE -> current?.let { if (it.isPlaying) it.pause() else awake()?.play() }
+            ACTION_BACK -> awake()?.previous()
+            ACTION_FORWARD -> awake()?.next()
             ACTION_CLOSE -> close()
         }
         if (current == null) stopSelf()
@@ -237,8 +239,11 @@ class MediaPlaybackService : Service() {
         // " - YouTube", " | Spotify" and the like at the end of a page title
         private val SITE_SUFFIX = Regex("""\s+[-|\u2013\u2014\u00B7]\s+([^-|\u2013\u2014\u00B7]+)$""")
 
-        // A notification left paused shouldn't pin a foreground service and WebView renderer for long
+        // Left paused, the page goes to sleep, and a while later the notification goes too
         internal val PAUSED_LIMIT_MS = TimeUnit.SECONDS.toMillis(90)
+        private val CLOSE_LIMIT_MS = TimeUnit.MINUTES.toMillis(30)
+        // Renewed at every probe, so a hold that's forgotten ends by itself
+        private val AWAKE_LIMIT_MS = TimeUnit.MINUTES.toMillis(5)
         private val PROBE_INTERVAL_MS = TimeUnit.SECONDS.toMillis(60)
 
         // WebView reports on the main thread, and everything here stays on it
@@ -246,17 +251,26 @@ class MediaPlaybackService : Service() {
         private var running: MediaPlaybackService? = null
         private val handler by lazy { Handler(Looper.getMainLooper()) }
         private val closeWhenIdle = Runnable { close() }
+        private val restWhenIdle = Runnable { rest() }
+
+        /** Paused for a while: the notification is still up, but the page behind it sleeps until play is tapped. */
+        private var resting = false
+
+        // With the screen off the phone sleeps between sounds, and what comes next would never load
+        private var wakeLock: PowerManager.WakeLock? = null
+        private var wifiLock: WifiManager.WifiLock? = null
         private val probePlaying = object : Runnable {
             override fun run() {
                 val active = current ?: return
                 if (!active.isPlaying) return
                 if (!active.webView.isOnScreen) active.probeAlive()
+                stayAwake(active.webView.context)
                 handler.postDelayed(this, PROBE_INTERVAL_MS)
             }
         }
 
         val isActive: Boolean
-            get() = current != null
+            get() = current != null && !resting
 
         // The page's cover for what's playing now, fetched once per address
         private var cover: Bitmap? = null
@@ -292,8 +306,11 @@ class MediaPlaybackService : Service() {
 
         fun onChanged(context: Context, media: BackgroundMedia, ended: Boolean = false) {
             handler.removeCallbacks(closeWhenIdle)
+            handler.removeCallbacks(restWhenIdle)
             when {
                 media.isPlaying -> {
+                    resting = false
+                    stayAwake(context)
                     if (current !== media) {
                         current?.let {
                             it.cancelProbe()
@@ -316,7 +333,9 @@ class MediaPlaybackService : Service() {
                 else -> {
                     handler.removeCallbacks(probePlaying)
                     running?.refresh()
-                    handler.postDelayed(closeWhenIdle, PAUSED_LIMIT_MS)
+                    // The next song may be on its way, so nothing goes to sleep just yet
+                    handler.postDelayed(restWhenIdle, PAUSED_LIMIT_MS)
+                    handler.postDelayed(closeWhenIdle, CLOSE_LIMIT_MS)
                 }
             }
         }
@@ -343,8 +362,51 @@ class MediaPlaybackService : Service() {
             }
         }
 
+        private fun stayAwake(context: Context) {
+            val appContext = context.applicationContext
+            val wake = wakeLock ?: appContext.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "scraffold:media")
+                .apply { setReferenceCounted(false) }.also { wakeLock = it }
+            wake.acquire(AWAKE_LIMIT_MS)
+            @Suppress("DEPRECATION") // Its replacement only works with the screen on
+            val wifi = wifiLock ?: appContext.getSystemService(WifiManager::class.java)
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "scraffold:media")
+                .apply { setReferenceCounted(false) }.also { wifiLock = it }
+            if (!wifi.isHeld) wifi.acquire()
+        }
+
+        private fun letSleep() {
+            wakeLock?.takeIf { it.isHeld }?.release()
+            wifiLock?.takeIf { it.isHeld }?.release()
+        }
+
+        private fun rest() {
+            val media = current ?: return
+            if (media.isPlaying) return
+            resting = true
+            media.webView.keepRunningHidden = false
+            letSleep()
+            WebLifecycle.onKeepRunningChanged()
+        }
+
+        /** What a button on the notification is for, with its page woken if it was asleep. */
+        private fun awake(): BackgroundMedia? {
+            val media = current ?: return null
+            if (!resting) return media
+            resting = false
+            stayAwake(media.webView.context)
+            media.webView.keepRunningHidden = true
+            WebLifecycle.onKeepRunningChanged()
+            handler.removeCallbacks(restWhenIdle)
+            handler.postDelayed(restWhenIdle, PAUSED_LIMIT_MS)
+            return media
+        }
+
         private fun close() {
             handler.removeCallbacks(closeWhenIdle)
+            handler.removeCallbacks(restWhenIdle)
+            resting = false
+            letSleep()
             handler.removeCallbacks(probePlaying)
             current?.let {
                 it.cancelProbe()

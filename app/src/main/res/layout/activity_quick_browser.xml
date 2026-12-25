@@ -1,366 +1,316 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/browser_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="@color/bg_primary">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="6dp">
-
-        <ImageButton
-            android:id="@+id/browser_btn_close"
-            android:layout_width="36dp"
-            android:layout_height="40dp"
-            android:padding="8dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_home"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Browser home" />
-
-        <ImageButton
-            android:id="@+id/browser_btn_back"
-            android:layout_width="34dp"
-            android:layout_height="40dp"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_arrow_back"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Back" />
-
-        <ImageButton
-            android:id="@+id/browser_btn_forward"
-            android:layout_width="34dp"
-            android:layout_height="40dp"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_arrow_forward"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Forward" />
-
-        <!-- The address, with reload at its end the way phone browsers keep it -->
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
-            android:layout_marginHorizontal="4dp">
-
-            <EditText
-                android:id="@+id/browser_et_address"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:paddingStart="12dp"
-                android:paddingEnd="38dp"
-                android:background="@drawable/bg_card"
-                android:hint="Search or enter address"
-                android:textColorHint="@color/text_muted"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:maxLines="1"
-                android:inputType="textUri"
-                android:imeOptions="actionGo"
-                android:selectAllOnFocus="true"
-                android:importantForAutofill="no" />
-
-            <ImageButton
-                android:id="@+id/browser_btn_reload"
-                android:layout_width="36dp"
-                android:layout_height="40dp"
-                android:layout_gravity="end|center_vertical"
-                android:padding="10dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_refresh"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Reload" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/browser_btn_tabs"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
-            android:layout_marginHorizontal="7dp"
-            android:gravity="center"
-            android:background="@drawable/bg_card"
-            android:textColor="@color/text_primary"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:clickable="true"
-            android:focusable="true"
-            android:contentDescription="Tabs" />
-
-        <ImageButton
-            android:id="@+id/browser_btn_menu"
-            android:layout_width="36dp"
-            android:layout_height="40dp"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_more_vert"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="More options" />
-    </LinearLayout>
-
-    <ProgressBar
-        android:id="@+id/browser_progress"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="2dp"
-        android:max="100"
-        android:visibility="invisible" />
-
+    <!-- Moves up with the address bar as a page is read, see HidingBar -->
     <net.mangadot.scaffold.engine.gesture.PullToReloadLayout
         android:id="@+id/browser_pull"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/browser_bar_height">
 
         <FrameLayout
             android:id="@+id/browser_pages"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:defaultFocusHighlightEnabled="false"
+            android:focusable="true"
+            android:focusableInTouchMode="true">
 
-            <LinearLayout
+            <include
                 android:id="@+id/browser_start"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:paddingHorizontal="16dp">
+                layout="@layout/layout_browser_start" />
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="28dp"
-                    android:gravity="center"
-                    android:text="@string/brand_name"
-                    android:contentDescription="@string/app_name"
-                    android:textColor="@color/text_primary"
-                    android:textSize="30sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center"
-                    android:text="Browse any site. Your sign-ins stay on this phone."
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:layout_marginBottom="6dp"
-                    android:text="RECENT"
-                    android:textColor="@color/accent_emerald"
-                    android:textSize="10sp"
-                    android:textStyle="bold"
-                    android:fontFamily="monospace"
-                    android:letterSpacing="0.08" />
-
-                <TextView
-                    android:id="@+id/browser_tv_empty"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Pages you visit will show up here."
-                    android:textColor="@color/text_muted"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/browser_rv_history"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipToPadding="false"
-                    android:paddingBottom="16dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/browser_history_page"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:paddingHorizontal="16dp"
-                android:background="@color/bg_primary"
-                android:clickable="true"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:layout_marginBottom="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="History"
-                        android:textColor="@color/text_primary"
-                        android:textSize="20sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/browser_btn_clear_history"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="14dp"
-                        android:paddingVertical="7dp"
-                        android:text="Clear history"
-                        android:textColor="@color/accent_emerald"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:background="@drawable/bg_card"
-                        android:clickable="true"
-                        android:focusable="true" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/browser_tv_history_empty"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Pages you visit will show up here."
-                    android:textColor="@color/text_muted"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/browser_rv_all_history"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipToPadding="false"
-                    android:paddingBottom="16dp" />
-            </LinearLayout>
-
-            <!-- The side bubble, same as in web apps: its home button is the way back to the shelf -->
-            <FrameLayout
-                android:id="@+id/browser_ball"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_gravity="center_vertical|start"
-                android:background="@drawable/bg_edge_ball"
-                android:elevation="12dp"
-                android:alpha="0.55">
-
-                <ImageView
-                    android:id="@+id/browser_ball_icon"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_more_vert"
-                    app:tint="@color/accent_emerald"
-                    android:contentDescription="Assistive Dock" />
-            </FrameLayout>
-
-            <FrameLayout
-                android:id="@+id/browser_ball_menu"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="#66000000"
-                android:clickable="true"
-                android:elevation="11dp"
-                android:visibility="invisible">
-
-                <ImageButton
-                    android:id="@+id/browser_ball_home"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_radial_button"
-                    android:src="@drawable/ic_home"
-                    app:tint="@color/text_primary"
-                    android:contentDescription="Home Shelf" />
-
-                <ImageButton
-                    android:id="@+id/browser_ball_reload"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_radial_button"
-                    android:src="@drawable/ic_refresh"
-                    app:tint="@color/text_primary"
-                    android:contentDescription="Reload" />
-
-                <ImageButton
-                    android:id="@+id/browser_ball_shield"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_radial_button"
-                    android:src="@drawable/ic_shield"
-                    app:tint="@color/accent_emerald"
-                    android:contentDescription="Shield" />
-
-                <ImageButton
-                    android:id="@+id/browser_ball_scripts"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_radial_button"
-                    android:src="@drawable/ic_code"
-                    app:tint="@color/accent_emerald"
-                    android:contentDescription="Userscripts" />
-
-                <ImageButton
-                    android:id="@+id/browser_ball_text_size"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_radial_button"
-                    android:src="@drawable/ic_text_size"
-                    app:tint="@color/text_primary"
-                    android:contentDescription="Page and font size" />
-
-                <ImageButton
-                    android:id="@+id/browser_ball_desktop"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_radial_button"
-                    android:src="@drawable/ic_desktop"
-                    app:tint="@color/text_primary"
-                    android:contentDescription="Desktop site" />
-
-                <ImageButton
-                    android:id="@+id/browser_ball_history"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_radial_button"
-                    android:src="@drawable/ic_history"
-                    app:tint="@color/text_primary"
-                    android:contentDescription="History" />
-
-                <ImageButton
-                    android:id="@+id/browser_ball_copy_link"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_radial_button"
-                    android:src="@drawable/ic_link"
-                    app:tint="@color/text_primary"
-                    android:contentDescription="Copy link" />
-            </FrameLayout>
+            <include
+                android:id="@+id/browser_error"
+                layout="@layout/layout_page_error" />
         </FrameLayout>
     </net.mangadot.scaffold.engine.gesture.PullToReloadLayout>
-</LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/browser_ball_layer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/browser_bar_height">
+
+        <!-- The side bubble, same as in web apps: its home button is the way back to the shelf -->
+        <FrameLayout
+            android:id="@+id/browser_ball"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center_vertical|start"
+            android:background="@drawable/bg_edge_ball"
+            android:elevation="12dp"
+            android:alpha="0.55">
+
+            <ImageView
+                android:id="@+id/browser_ball_icon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_more_vert"
+                app:tint="@color/accent_emerald"
+                android:contentDescription="Assistive Dock" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/browser_ball_menu"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#66000000"
+            android:clickable="true"
+            android:elevation="11dp"
+            android:visibility="invisible">
+
+            <ImageButton
+                android:id="@+id/browser_ball_home"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_radial_button"
+                android:src="@drawable/ic_home"
+                app:tint="@color/text_primary"
+                android:contentDescription="Home Shelf" />
+
+            <ImageButton
+                android:id="@+id/browser_ball_reload"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_radial_button"
+                android:src="@drawable/ic_refresh"
+                app:tint="@color/text_primary"
+                android:contentDescription="Reload" />
+
+            <ImageButton
+                android:id="@+id/browser_ball_shield"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_radial_button"
+                android:src="@drawable/ic_shield"
+                app:tint="@color/accent_emerald"
+                android:contentDescription="Shield" />
+
+            <ImageButton
+                android:id="@+id/browser_ball_scripts"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_radial_button"
+                android:src="@drawable/ic_code"
+                app:tint="@color/accent_emerald"
+                android:contentDescription="Userscripts" />
+
+            <ImageButton
+                android:id="@+id/browser_ball_text_size"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_radial_button"
+                android:src="@drawable/ic_text_size"
+                app:tint="@color/text_primary"
+                android:contentDescription="Page and font size" />
+
+            <ImageButton
+                android:id="@+id/browser_ball_desktop"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_radial_button"
+                android:src="@drawable/ic_desktop"
+                app:tint="@color/text_primary"
+                android:contentDescription="Desktop site" />
+
+            <ImageButton
+                android:id="@+id/browser_ball_history"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_radial_button"
+                android:src="@drawable/ic_history"
+                app:tint="@color/text_primary"
+                android:contentDescription="History" />
+
+            <ImageButton
+                android:id="@+id/browser_ball_copy_link"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_radial_button"
+                android:src="@drawable/ic_link"
+                app:tint="@color/text_primary"
+                android:contentDescription="Copy link" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/browser_suggestions_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/browser_bar_height"
+        android:background="@color/bg_primary"
+        android:clickable="true"
+        android:importantForAccessibility="no"
+        android:visibility="gone">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/browser_suggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:paddingVertical="6dp" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/browser_bar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/browser_bar_height">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="6dp">
+
+            <ImageButton
+                android:id="@+id/browser_btn_close"
+                android:layout_width="36dp"
+                android:layout_height="40dp"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_home"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Browser home" />
+
+            <ImageButton
+                android:id="@+id/browser_btn_back"
+                android:layout_width="34dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_arrow_back"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Back" />
+
+            <ImageButton
+                android:id="@+id/browser_btn_forward"
+                android:layout_width="34dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_arrow_forward"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Forward" />
+
+            <!-- The address between what it says about the connection and reload, which turns into stop or clear -->
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="4dp"
+                android:background="@drawable/bg_address">
+
+                <EditText
+                    android:id="@+id/browser_et_address"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:paddingStart="36dp"
+                    android:paddingEnd="38dp"
+                    android:background="@null"
+                    android:hint="Search or enter address"
+                    android:textColorHint="@color/text_muted"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"
+                    android:maxLines="1"
+                    android:inputType="textUri"
+                    android:imeOptions="actionGo"
+                    android:selectAllOnFocus="true"
+                    android:importantForAutofill="no" />
+
+                <ImageView
+                    android:id="@+id/browser_iv_site"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginStart="14dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:src="@drawable/ic_search"
+                    app:tint="@color/text_secondary" />
+
+                <ImageButton
+                    android:id="@+id/browser_btn_reload"
+                    android:layout_width="38dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:padding="10dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_refresh"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Reload" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/browser_btn_tabs"
+                android:layout_width="38dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Tabs">
+
+                <TextView
+                    android:id="@+id/browser_tv_tabs"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:background="@drawable/bg_tab_count"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <ImageButton
+                android:id="@+id/browser_btn_menu"
+                android:layout_width="36dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_more_vert"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="More options" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/browser_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_gravity="bottom"
+            android:max="100"
+            android:progressDrawable="@drawable/browser_progress"
+            android:visibility="invisible" />
+    </FrameLayout>
+
+    <include
+        android:id="@+id/browser_list"
+        layout="@layout/layout_browser_list" />
+
+    <include
+        android:id="@+id/browser_switcher"
+        layout="@layout/layout_tab_switcher" />
+</FrameLayout>

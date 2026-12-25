@@ -22,13 +22,18 @@ class BackgroundMedia private constructor(
 
     private val playingFrames = HashMap<String, JavaScriptReplyProxy>()
     private val pendingPings = HashSet<String>()
+    private val missedPings = HashMap<String, Int>()
+    private val mainFrames = HashSet<String>()
     private var lastFrame: JavaScriptReplyProxy? = null
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val evictUnresponsive = Runnable {
         if (pendingPings.isEmpty()) return@Runnable
         var removed = false
         pendingPings.forEach { id ->
-            if (playingFrames.remove(id) != null) removed = true
+            // A busy phone can answer late, so only a frame that keeps quiet is taken for gone
+            val missed = (missedPings[id] ?: 0) + 1
+            missedPings[id] = missed
+            if (missed >= PINGS_MISSED && playingFrames.remove(id) != null) removed = true
         }
         pendingPings.clear()
         if (removed) MediaPlaybackService.onChanged(webView.context, this, ended = playingFrames.isEmpty())
@@ -36,6 +41,19 @@ class BackgroundMedia private constructor(
 
     val isPlaying: Boolean
         get() = playingFrames.isNotEmpty()
+
+    private val watchedFrames = HashSet<String>()
+
+    /** Whether a video someone chose to watch is playing, rather than a silent one that started by itself. */
+    val isWatched: Boolean
+        get() = watchedFrames.isNotEmpty()
+
+    /** A new page: what the last one was playing has gone with it. */
+    fun pageStarted() {
+        if (watchedFrames.isEmpty()) return
+        watchedFrames.clear()
+        webView.updateScreenHold()
+    }
 
     /** What's playing, as the page names it. Empty until the page says. */
     var title = ""
@@ -60,7 +78,7 @@ class BackgroundMedia private constructor(
     var rate = 1f
         private set
 
-    private fun onReport(message: String, frame: JavaScriptReplyProxy) {
+    private fun onReport(message: String, frame: JavaScriptReplyProxy, isMainFrame: Boolean) {
         // Sent just as its page was closed, and there's no page left to keep playing
         if (webView.media !== this) return
         when {
@@ -82,19 +100,30 @@ class BackgroundMedia private constructor(
                 rate = position.optDouble("rate", 1.0).toFloat().takeIf { it > 0f } ?: 1f
                 MediaPlaybackService.onPosition(this)
             }
+            message.startsWith(WATCH) -> {
+                val id = message.removePrefix(WATCH).substringBefore(' ')
+                if (message.endsWith(" 1")) watchedFrames += id else watchedFrames -= id
+                webView.updateScreenHold()
+            }
             message.startsWith(PONG) -> {
-                pendingPings.remove(message.removePrefix(PONG))
+                val id = message.removePrefix(PONG)
+                pendingPings.remove(id)
+                missedPings.remove(id)
             }
             else -> {
                 val id = message.substringBefore(' ')
                 val ended = message.endsWith(" end")
                 if (message.endsWith(" 1")) {
                     playingFrames[id] = frame
+                    if (isMainFrame) mainFrames += id
                     pendingPings.remove(id)
+                    missedPings.remove(id)
                     lastFrame = frame
                 } else {
                     playingFrames.remove(id)
+                    mainFrames.remove(id)
                     pendingPings.remove(id)
+                    missedPings.remove(id)
                 }
                 MediaPlaybackService.onChanged(webView.context, this, ended = ended && playingFrames.isEmpty())
             }
@@ -124,6 +153,8 @@ class BackgroundMedia private constructor(
         pendingPings.clear()
         var removedAny = false
         for ((id, frame) in playingFrames.entries.toList()) {
+            // The page itself can't be detached, and closing or leaving it is told in other ways
+            if (id in mainFrames) continue
             val sent = runCatching { frame.postMessage("ping") }.isSuccess
             if (!sent) {
                 playingFrames.remove(id)
@@ -155,7 +186,9 @@ class BackgroundMedia private constructor(
         private const val META = "meta "
         private const val POSITION = "pos "
         private const val PONG = "pong "
+        private const val WATCH = "watch "
         private const val PING_TIMEOUT_MS = 5000L
+        private const val PINGS_MISSED = 3
 
         @SuppressLint("RequiresFeature")
         fun attach(webView: DeckWebView, appName: String, reopen: Intent) {
@@ -165,8 +198,8 @@ class BackgroundMedia private constructor(
                 return
             }
             val media = BackgroundMedia(webView, appName, reopen)
-            WebViewCompat.addWebMessageListener(webView, PORT, setOf("*")) { _, message, _, _, frame ->
-                message.data?.let { media.onReport(it, frame) }
+            WebViewCompat.addWebMessageListener(webView, PORT, setOf("*")) { _, message, _, isMainFrame, frame ->
+                message.data?.let { media.onReport(it, frame, isMainFrame) }
             }
             WebViewCompat.addDocumentStartJavaScript(webView, SCRIPT, setOf("*"))
             webView.media = media
@@ -311,10 +344,36 @@ class BackgroundMedia private constructor(
                 poll = 0;
               }
 
+              // A video being watched keeps the screen on: one that's heard, was heard until it was muted,
+              // was tapped to start, is a call, or fills the screen. Silent ones that start by themselves don't.
+              var heard = new WeakSet();
+              var tapped = new WeakSet();
+              var tap = null;
+              var watched = false;
+              window.addEventListener('click', function (event) {
+                tap = { x: event.clientX, y: event.clientY, at: Date.now() };
+              }, true);
+              function noteStart(el) {
+                if (!tap || Date.now() - tap.at > 3000) return;
+                var box = el.getBoundingClientRect();
+                if (tap.x >= box.left && tap.x <= box.right && tap.y >= box.top && tap.y <= box.bottom) tapped.add(el);
+              }
+              function isWatched(el) {
+                if (!(el instanceof HTMLVideoElement)) return false;
+                if (!el.muted && el.volume > 0) heard.add(el);
+                var full = document.fullscreenElement;
+                if (!heard.has(el) && !tapped.has(el) && !el.srcObject && !(full && full.contains(el))) return false;
+                // Hidden behind something else, with only its sound wanted
+                return getComputedStyle(el).opacity !== '0';
+              }
+              document.addEventListener('fullscreenchange', function () { report(false); });
+
               function report(ended) {
                 var audible = false;
+                var seeing = false;
                 live.forEach(function (el) {
                   if (el.paused || el.ended) { live.delete(el); return; }
+                  if (!seeing && isWatched(el)) seeing = true;
                   if (!el.muted && el.volume > 0) { audible = true; last = el; }
                 });
                 if (audible) {
@@ -323,12 +382,18 @@ class BackgroundMedia private constructor(
                 } else {
                   stopPolling();
                 }
+                if (seeing !== watched) {
+                  watched = seeing;
+                  port.postMessage('$WATCH' + id + (seeing ? ' 1' : ' 0'));
+                }
                 if (audible !== reported) {
                   reported = audible;
                   port.postMessage(id + (audible ? ' 1' : (ended ? ' end' : ' 0')));
                 }
               }
               function update(event) {
+                if (event.type === 'emptied') { heard.delete(event.target); tapped.delete(event.target); }
+                if (event.type === 'play') noteStart(event.target);
                 if (!event.target.paused) live.add(event.target);
                 report(event.type === 'ended');
                 if (event.target === last) position();

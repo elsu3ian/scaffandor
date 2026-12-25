@@ -153,7 +153,6 @@ class MainActivity : CosmicActivity() {
         setupListeners()
         observeWebApps()
         updateShieldTelemetry()
-        highlightTab(binding.tabIcons, listOf(binding.tabGrid, binding.tabList))
 
         // An accent change rebuilds the screen, so bring the dialog straight back
         if (savedInstanceState?.getBoolean(STATE_REOPEN_COSMIC) == true) {
@@ -242,6 +241,9 @@ class MainActivity : CosmicActivity() {
         } else if (theme != appliedTheme) {
             applyTheme(theme)
         }
+        // An app's category can be changed from inside another app
+        rebuildCategoryChips()
+        filterApps(binding.etSearch.text.toString())
     }
 
     override fun onResume() {
@@ -257,9 +259,9 @@ class MainActivity : CosmicActivity() {
 
     private fun runAutoPurge() {
         val prefs = getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE)
-        if (prefs.getBoolean(SettingsActivity.KEY_AUTO_PURGE, true)) {
-            lifecycleScope.launch { CacheManager.checkAndAutoPurge(this@MainActivity) }
-        }
+        // Measuring the cache goes through every file in it, so not on every return to the shelf
+        val enabled = prefs.getBoolean(SettingsActivity.KEY_AUTO_PURGE, true)
+        lifecycleScope.launch { CacheManager.checkOnBackgroundIfDue(this@MainActivity, enabled) }
     }
 
     private fun setupWindowInsets() {
@@ -291,17 +293,16 @@ class MainActivity : CosmicActivity() {
             onAppOptionsClick = { app -> if (app.id != AppAdapter.DEMO_ID) showAppActionSheet(app) }
         )
 
-        // Default to Icons View with 3 columns
-        binding.rvShelf.layoutManager = GridLayoutManager(this, 3)
+        showAs(AppAdapter.LayoutMode.load(this))
         binding.rvShelf.adapter = adapter
         dragHelper.attachToRecyclerView(binding.rvShelf)
         setupScrollingTabs()
     }
 
-    /** The apps run under the top bar, and the view tabs scroll away with them. */
+    /** The apps run under the top bar, and the categories scroll away with them. */
     private fun setupScrollingTabs() {
         val list = binding.rvShelf
-        val tabs = binding.layoutSwitcherContainer
+        val tabs = binding.shelfCategoryBar
         val gap = list.paddingTop
         fun placeTabs() {
             tabs.translationY = -list.computeVerticalScrollOffset().coerceAtMost(tabs.bottom).toFloat()
@@ -351,11 +352,16 @@ class MainActivity : CosmicActivity() {
 
         binding.btnBrowser.setOnClickListener { AppTasks.openBrowser(this) }
 
-        // Customize: theme and app order
+        // Customize: theme, icons, grid or list, and app order
         binding.btnCustomize.setOnClickListener {
             ShelfCustomizeSheet(
+                layoutMode = adapter.currentLayoutMode,
                 sort = sort,
                 onOpenTheme = { showCosmicThemeDialog() },
+                onViewChosen = { chosen ->
+                    AppAdapter.LayoutMode.save(this, chosen)
+                    showAs(chosen)
+                },
                 onSortChosen = { chosen -> chooseSort(chosen) },
                 onDirectionChanged = { filterApps(binding.etSearch.text.toString()) }
             ).show(supportFragmentManager, ShelfCustomizeSheet.TAG)
@@ -370,40 +376,14 @@ class MainActivity : CosmicActivity() {
         binding.fabAddApp.setOnClickListener {
             showAddAppDialog()
         }
-
-        // View Switcher Tabs (Icons | Grid | List)
-        binding.tabIcons.setOnClickListener { setLayoutMode(AppAdapter.LayoutMode.ICONS) }
-        binding.tabGrid.setOnClickListener { setLayoutMode(AppAdapter.LayoutMode.GRID) }
-        binding.tabList.setOnClickListener { setLayoutMode(AppAdapter.LayoutMode.LIST) }
     }
 
-    private fun setLayoutMode(mode: AppAdapter.LayoutMode) {
+    private fun showAs(mode: AppAdapter.LayoutMode) {
         adapter.currentLayoutMode = mode
-        when (mode) {
-            AppAdapter.LayoutMode.ICONS -> {
-                binding.rvShelf.layoutManager = GridLayoutManager(this, 3)
-                highlightTab(binding.tabIcons, listOf(binding.tabGrid, binding.tabList))
-            }
-            AppAdapter.LayoutMode.GRID -> {
-                binding.rvShelf.layoutManager = GridLayoutManager(this, 2)
-                highlightTab(binding.tabGrid, listOf(binding.tabIcons, binding.tabList))
-            }
-            AppAdapter.LayoutMode.LIST -> {
-                binding.rvShelf.layoutManager = LinearLayoutManager(this)
-                highlightTab(binding.tabList, listOf(binding.tabIcons, binding.tabGrid))
-            }
-        }
-    }
-
-    private fun highlightTab(active: TextView, inactives: List<TextView>) {
-        active.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-        active.setTypeface(null, android.graphics.Typeface.BOLD)
-        active.background = CosmicAccent.tabIndicator(this)
-
-        for (inactive in inactives) {
-            inactive.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
-            inactive.setTypeface(null, android.graphics.Typeface.NORMAL)
-            inactive.setBackgroundResource(R.drawable.bg_tab_inactive)
+        binding.rvShelf.layoutManager = when (mode) {
+            AppAdapter.LayoutMode.ICONS -> GridLayoutManager(this, 3)
+            AppAdapter.LayoutMode.GRID -> GridLayoutManager(this, 2)
+            AppAdapter.LayoutMode.LIST -> LinearLayoutManager(this)
         }
     }
 
@@ -499,13 +479,12 @@ class MainActivity : CosmicActivity() {
                 )
             }
         },
-        ShelfGuide.Step(binding.layoutSwitcherContainer, "Three views", "Show your apps as icons, a grid or a list."),
         ShelfGuide.Step(binding.btnToggleSearch, "Search", "Find an app by its name or address."),
         ShelfGuide.Step(
             binding.btnBrowser, "Quick Browser",
             "Browse any site, with tabs. Its menu adds the page you're on to your shelf."
         ),
-        ShelfGuide.Step(binding.btnCustomize, "Customize", "Change the theme and colors, and how your apps are sorted."),
+        ShelfGuide.Step(binding.btnCustomize, "Customize", "Show your apps as icons, a grid or a list, change the theme and colors, and pick how your apps are sorted."),
         ShelfGuide.Step(
             binding.btnSettings, "Settings",
             "Turn on ad blocking here, and set up gestures, userscripts, backups and the settings new apps start with. " +
@@ -641,27 +620,10 @@ class MainActivity : CosmicActivity() {
     }
 
     private fun showAppActionSheet(app: WebAppEntity) {
-        val sheet = AppActionBottomSheetDialog(
-            app = app,
-            onLaunch = { launchWebApp(it) },
-            onDelete = { target ->
-                lifecycleScope.launch {
-                    AppTasks.close(this@MainActivity, target.id)
-                    repository.deleteWebAppById(target.id)
-                    AppIcons.delete(this@MainActivity, target.id)
-                    AppProfiles.delete(this@MainActivity, target.id)
-                    Toast.makeText(this@MainActivity, "Removed ${target.name} from Shelf", Toast.LENGTH_SHORT).show()
-                }
-            },
-            onUpdate = { updated ->
-                lifecycleScope.launch { repository.updateWebApp(updated) }
-            },
-            onCategoryChanged = {
-                rebuildCategoryChips()
-                filterApps(binding.etSearch.text.toString())
-            }
-        )
-        sheet.show(supportFragmentManager, AppActionBottomSheetDialog.TAG)
+        showAppOptions(app, repository, onLaunch = { launchWebApp(it) }, onCategoryChanged = {
+            rebuildCategoryChips()
+            filterApps(binding.etSearch.text.toString())
+        })
     }
 
     private fun dpToPx(dp: Int): Int {

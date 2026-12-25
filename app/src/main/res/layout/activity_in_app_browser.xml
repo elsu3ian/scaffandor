@@ -71,6 +71,16 @@
             android:src="@drawable/ic_open_external"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Open in browser" />
+
+        <ImageButton
+            android:id="@+id/browser_btn_menu"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_more_vert"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="More options" />
     </LinearLayout>
 
     <ProgressBar
@@ -86,9 +96,19 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <net.mangadot.scaffold.engine.DeckWebView
-            android:id="@+id/browser_webview"
+        <FrameLayout
+            android:id="@+id/browser_pages"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+            android:layout_height="match_parent">
+
+            <net.mangadot.scaffold.engine.DeckWebView
+                android:id="@+id/browser_webview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <include
+                android:id="@+id/browser_error"
+                layout="@layout/layout_page_error" />
+        </FrameLayout>
     </net.mangadot.scaffold.engine.gesture.PullToReloadLayout>
 </LinearLayout>

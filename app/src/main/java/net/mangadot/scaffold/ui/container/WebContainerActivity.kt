@@ -4,6 +4,7 @@ import android.app.PictureInPictureParams
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -25,6 +26,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.TooltipCompat
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -33,9 +36,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.R
 import net.mangadot.scaffold.data.db.AppDatabase
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
@@ -50,6 +55,7 @@ import net.mangadot.scaffold.engine.gesture.WebGestures
 import net.mangadot.scaffold.engine.userscript.UserscriptMeta
 import net.mangadot.scaffold.ui.browser.ExternalLinks
 import net.mangadot.scaffold.ui.settings.SettingsActivity
+import net.mangadot.scaffold.ui.shelf.showAppOptions
 import net.mangadot.scaffold.ui.theme.CosmicActivity
 import net.mangadot.scaffold.ui.theme.CosmicAccent
 import net.mangadot.scaffold.ui.theme.CosmicTheme
@@ -83,7 +89,10 @@ class WebContainerActivity : CosmicActivity() {
     private val fullscreenVideo = FullscreenVideo(
         this,
         onShown = { WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars()) },
-        onHidden = { configureFullscreen(isFullscreenEnabled) }
+        onHidden = {
+            if (videos != null) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            showBars()
+        }
     )
     private var softwareNav = false
     private lateinit var cookies: CookieManager
@@ -93,6 +102,20 @@ class WebContainerActivity : CosmicActivity() {
     private var lastPage: String? = null
     private var appliedTheme: CosmicTheme? = null
     private var appliedSettings: WebAppSettings? = null
+    private var youTubeMode = YouTubeModes.Mode.OFF
+    private var startingOver = false
+    private var skippedParts: Set<SponsorBlock.Part> = emptySet()
+    private var youTubeLook = YouTubeLook.Look()
+    // Whether videos open on a page of their own, over this one, and that page once there's been one
+    private var splitsVideos = false
+    private var videos: VideoLayer? = null
+    private var videoPages: YouTubePages? = null
+    private var browsePages: YouTubePages? = null
+    private var bottomBarShare = 0f
+    private var videoScripts: ScriptEngine? = null
+    // Who the videos page was loaded for. It only notices a sign-in when it loads again.
+    private var videoLogin: String? = null
+    private var watchingWide = false
     private var appliedScripts: List<Pair<String, Long>> = emptyList()
     private var appliedForceDark: Boolean = false
     private var appliedCustomCss: String = ""
@@ -108,6 +131,9 @@ class WebContainerActivity : CosmicActivity() {
         const val EXTRA_APP_URL = "extra_app_url"
         const val EXTRA_APP_NAME = "extra_app_name"
         private const val KEY_LAST_PAGE = "last_page"
+        private const val PAUSE_PREVIEWS = "document.querySelectorAll('video').forEach(function(v){v.pause()})"
+        private const val IS_WIDE_VIDEO =
+            "(function(){var v=document.querySelector('#movie_player video');return !v||v.videoWidth>=v.videoHeight})()"
     }
 
     override fun lockAppId(): String? = AppTasks.appId(intent).takeIf { it.isNotEmpty() }
@@ -155,7 +181,7 @@ class WebContainerActivity : CosmicActivity() {
         identity = AppIdentity(this, webAppRepository, binding.deckWebview, current = { currentApp }, update = { currentApp = it })
 
         setupWindowInsets()
-        findInPage = FindInPageBar(this, binding.containerRootLayout) { binding.deckWebview }
+        findInPage = FindInPageBar(this, binding.containerRootLayout) { pageInFront }
         setupWebView(appId, appUrl)
         setupAssistiveEdgeBall()
         setupBackNavigation()
@@ -164,7 +190,9 @@ class WebContainerActivity : CosmicActivity() {
 
     private fun setupWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.containerRootLayout) { view, insets ->
-            val bars = if (isFullscreenEnabled) {
+            val bars = if (watchingWide) {
+                Insets.NONE
+            } else if (isFullscreenEnabled) {
                 if (softwareNav) Insets.of(0, 0, 0, insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom) else Insets.NONE
             } else {
                 insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -190,8 +218,9 @@ class WebContainerActivity : CosmicActivity() {
                 cookies.flush()
                 rememberPage()
                 appLook.hideSplash()
-                // The check isn't the site: it has no icon or manifest to read, and is best left alone
-                val ownPage = !webViewClient.showingCheck
+                // The check isn't the site: it has no icon or manifest to read, and is best left alone,
+                // and YouTube Music standing in for YouTube would put its own in their place
+                val ownPage = !webViewClient.showingCheck && youTubeMode != YouTubeModes.Mode.MUSIC
                 if (ownPage) identity.upgradeIcon()
                 if (ownPage) identity.readManifest { merged ->
                     appliedSettings?.let { webViewClient.updateWebApp(merged, it) }
@@ -222,7 +251,7 @@ class WebContainerActivity : CosmicActivity() {
             onExternalLinkRequested = { uri -> openWindowLink(uri) },
             onTitleReceived = { title -> webViewClient.checkCloudflareBlock(binding.deckWebview, title, binding.deckWebview.url) },
             onLocationRequested = { origin, callback -> permissions.requestLocation(origin, callback) },
-            onFaviconReceived = { icon -> identity.storeFavicon(icon) },
+            onFaviconReceived = { icon -> if (youTubeMode != YouTubeModes.Mode.MUSIC) identity.storeFavicon(icon) },
             onMediaRequested = { request, allowed -> permissions.requestMedia(request, allowed) },
             onFileChooser = { callback, params -> files.choose(callback, params) },
             onShowFullscreenVideo = { view, callback -> fullscreenVideo.show(view, callback) },
@@ -267,7 +296,8 @@ class WebContainerActivity : CosmicActivity() {
                 binding.btnBallDesktop,
                 binding.btnBallCopyLink,
                 binding.btnBallExternal,
-                binding.btnBallFind
+                binding.btnBallFind,
+                binding.btnBallMusic
             ),
             onOpen = {
                 val currentDesktop = currentApp?.effectiveSettings(this)?.desktop == true
@@ -280,7 +310,7 @@ class WebContainerActivity : CosmicActivity() {
 
         // Quick Menu Actions
         binding.btnBallReload.setOnClickListener {
-            binding.deckWebview.reload()
+            pageInFront.reload()
             hideQuickMenu()
         }
 
@@ -291,11 +321,11 @@ class WebContainerActivity : CosmicActivity() {
 
         binding.btnBallShield.setOnClickListener {
             hideQuickMenu()
-            ShieldMeter.show(this, binding.deckWebview, appliedSettings?.adblock ?: true)
+            ShieldMeter.show(this, pageInFront, appliedSettings?.adblock ?: true)
         }
         binding.btnBallShield.setOnLongClickListener {
             hideQuickMenu()
-            ElementPicker.start(this, binding.deckWebview)
+            ElementPicker.start(this, pageInFront)
             true
         }
 
@@ -321,13 +351,13 @@ class WebContainerActivity : CosmicActivity() {
 
         binding.btnBallExternal.setOnClickListener {
             hideQuickMenu()
-            val url = binding.deckWebview.url ?: currentApp?.url ?: return@setOnClickListener
+            val url = pageInFront.url ?: currentApp?.url ?: return@setOnClickListener
             CustomTabLauncher.open(this, url)
         }
 
         binding.btnBallExternal.setOnLongClickListener {
             hideQuickMenu()
-            val url = binding.deckWebview.url ?: currentApp?.url ?: return@setOnLongClickListener true
+            val url = pageInFront.url ?: currentApp?.url ?: return@setOnLongClickListener true
             CustomTabLauncher.openInFullBrowser(this, url)
             true
         }
@@ -337,6 +367,29 @@ class WebContainerActivity : CosmicActivity() {
             findInPage.show()
         }
 
+        binding.btnBallMusic.setOnClickListener {
+            hideQuickMenu()
+            switchMusic()
+        }
+    }
+
+    /** Starts over at the other one's home page. The page that's open belongs to the one being left. */
+    private fun switchMusic() {
+        val app = currentApp ?: return
+        YouTubeModes.switchMusic(this, app)
+        startingOver = true
+        lastPage = null
+        intent.removeExtra(EXTRA_NAVIGATE_URL)
+        recreate()
+    }
+
+    private fun offerMusic(app: WebAppEntity) {
+        val offered = YouTubeModes.Mode.MUSIC in YouTubeModes.offered(this, app.url)
+        binding.btnBallMusic.visibility = if (offered) View.VISIBLE else View.GONE
+        val music = youTubeMode == YouTubeModes.Mode.MUSIC
+        binding.btnBallMusic.setImageResource(if (music) R.drawable.ic_play_box else R.drawable.ic_music)
+        binding.btnBallMusic.contentDescription = if (music) "Switch to YouTube" else "Switch to YouTube Music"
+        TooltipCompat.setTooltipText(binding.btnBallMusic, binding.btnBallMusic.contentDescription)
     }
 
     private fun hideQuickMenu() = assistiveBall.close()
@@ -350,14 +403,24 @@ class WebContainerActivity : CosmicActivity() {
      */
     private fun rememberPage() {
         val app = currentApp ?: return
-        if (isFinishing) return
+        if (isFinishing || startingOver) return
         val url = binding.deckWebview.url ?: return
         val host = Uri.parse(url).host?.lowercase()?.removePrefix("www.") ?: return
-        val appHost = Uri.parse(app.url).host?.lowercase()?.removePrefix("www.") ?: return
+        val appHost = Uri.parse(asShown(app).url).host?.lowercase()?.removePrefix("www.") ?: return
         // A sign-in or security check elsewhere isn't a page to come back to
         if (host != appHost && !host.endsWith(".$appHost")) return
         if (url.contains("__cf_chl")) return
         lastPage = url
+    }
+
+    /** The app as its pages go by it: at YouTube Music's address while that stands in for YouTube. */
+    private fun asShown(app: WebAppEntity) =
+        if (youTubeMode == YouTubeModes.Mode.MUSIC) app.copy(url = YouTubeModes.MUSIC_HOME, startUrl = null, scope = null) else app
+
+    /** The app's settings, with ads blocked whatever they say while YouTube plays sound only. */
+    private fun settingsFor(app: WebAppEntity): WebAppSettings {
+        val settings = app.effectiveSettings(this)
+        return if (youTubeMode == YouTubeModes.Mode.OFF) settings else settings.copy(adblock = true)
     }
 
     /** Settings can change on the shelf while this app waits behind it. */
@@ -373,8 +436,10 @@ class WebContainerActivity : CosmicActivity() {
             val theme = CosmicThemeStore.load(this@WebContainerActivity)
             val scripts = if (app.userscriptsEnabled) scriptRepository.getEnabledScriptsList() else emptyList()
             // Starting over keeps the page and its history, and applies everything the same way as a first open
-            if (app.effectiveSettings(this@WebContainerActivity) != appliedSettings ||
+            if (settingsFor(app) != appliedSettings ||
                 app.userscriptsEnabled != userscriptsOn ||
+                SponsorBlock.of(this@WebContainerActivity, app) != skippedParts ||
+                YouTubeLook.of(this@WebContainerActivity, app) != youTubeLook ||
                 scripts.map { it.id to it.updatedAt } != appliedScripts ||
                 AppStyling.isForceDark(this@WebContainerActivity, app.id) != appliedForceDark ||
                 AppStyling.customCss(this@WebContainerActivity, app.id) != appliedCustomCss ||
@@ -401,8 +466,14 @@ class WebContainerActivity : CosmicActivity() {
             val updated = app.withSettings(updatedSettings).copy(overrideGlobal = true)
             webAppRepository.updateWebApp(updated)
             currentApp = updated
-            appliedSettings = updatedSettings
-            binding.deckWebview.applySettings(updatedSettings, cookies)
+            // The desktop site has no page of its own for videos, so both pages start over
+            if (youTubeLook.on) {
+                recreate()
+                return@launch
+            }
+            val applied = settingsFor(updated)
+            appliedSettings = applied
+            binding.deckWebview.applySettings(applied, cookies)
             binding.deckWebview.reload()
             Toast.makeText(
                 this@WebContainerActivity,
@@ -413,7 +484,7 @@ class WebContainerActivity : CosmicActivity() {
     }
 
     private fun copyCurrentLink() {
-        val url = binding.deckWebview.url ?: return
+        val url = pageInFront.url ?: return
         val clipboard = getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("Link", url))
         Toast.makeText(this, "Link copied", Toast.LENGTH_SHORT).show()
@@ -429,7 +500,13 @@ class WebContainerActivity : CosmicActivity() {
             }
             val sheet = AppSwitcherBottomSheetDialog(
                 apps = apps,
-                onAppSelected = { app -> switchTo(app) }
+                blockedCounts = adBlockEngine.blockedCountsByApp(),
+                onAppSelected = { app -> switchTo(app) },
+                onAppOptions = { app ->
+                    showAppOptions(app, webAppRepository, onLaunch = { switchTo(it) }, onUpdated = { updated ->
+                        if (updated.id == currentApp?.id) refreshIfChanged()
+                    })
+                }
             )
             sheet.show(supportFragmentManager, "app_switcher")
         }
@@ -459,8 +536,10 @@ class WebContainerActivity : CosmicActivity() {
     /** A sign-in that left for the in-app browser comes back here with where to continue. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(EXTRA_NAVIGATE_URL)?.let { binding.deckWebview.loadUrl(it) }
+        intent.getStringExtra(EXTRA_NAVIGATE_URL)?.let { goTo(pageFor(it)) }
     }
+
+    private fun pageFor(url: String) = if (youTubeMode == YouTubeModes.Mode.MUSIC) YouTubeModes.toMusic(url) else url
 
     private fun openExternalUrl(uri: Uri) {
         ExternalLinks.open(this, uri, webViewClient.linkOwner())
@@ -468,7 +547,173 @@ class WebContainerActivity : CosmicActivity() {
 
     /** Where a new window from the page goes: this page when it's the app's own, the in-app browser otherwise. */
     private fun openWindowLink(uri: Uri) {
-        if (webViewClient.staysInApp(uri)) binding.deckWebview.loadUrl(uri.toString()) else openExternalUrl(uri)
+        if (webViewClient.staysInApp(uri)) goTo(uri.toString()) else openExternalUrl(uri)
+    }
+
+    // --- Videos on a page of their own
+
+    /** The page being looked at: the video's while it's open in full, the app's own otherwise. */
+    private val pageInFront: DeckWebView
+        get() = videos?.takeIf { it.isFull }?.webView ?: binding.deckWebview
+
+    private fun goTo(url: String) {
+        if (splitsVideos && YouTubePages.isVideo(url)) {
+            openVideo(url)
+        } else {
+            videos?.minimize()
+            binding.deckWebview.loadUrl(url)
+        }
+    }
+
+    private fun openVideo(url: String) {
+        // One sound at a time
+        binding.deckWebview.media?.pause()
+        val layer = videos
+        if (layer == null) {
+            createVideoLayer(url)
+            return
+        }
+        // Asleep since it was closed
+        layer.webView.onResume()
+        val same = layer.isOpen && YouTubePages.idOf(url) == YouTubePages.idOf(layer.webView.url.orEmpty())
+        if (!same) {
+            showPoster(layer, url)
+            val login = youTubeLogin()
+            if (login != videoLogin || videoPages?.open(url) != true) {
+                videoLogin = login
+                videoPages?.forgetPage()
+                layer.webView.loadUrl(url)
+            }
+        }
+        if (layer.isOpen && !layer.isFull) layer.expand() else if (!layer.isOpen) layer.open()
+    }
+
+    private fun youTubeLogin(): String? =
+        cookies.getCookie(YouTubePages.HOME)?.split("; ")?.firstOrNull { it.startsWith("SAPISID=") }
+
+    /** The video's picture, there at once while its page loads. */
+    private fun showPoster(layer: VideoLayer, url: String) {
+        val id = YouTubePages.idOf(url) ?: return
+        layer.expect(id)
+        if (appliedSettings?.dataSaver == true) return
+        lifecycleScope.launch {
+            val picture = withContext(Dispatchers.IO) { MediaCover.fetch("https://i.ytimg.com/vi/$id/hqdefault.jpg") }
+            if (picture != null) layer.showPoster(id, picture)
+        }
+    }
+
+    /** Set up the same way as the app's own page: its login, blocking, scripts and look. */
+    private fun createVideoLayer(url: String) {
+        val app = currentApp ?: return
+        val settings = appliedSettings ?: return
+        val web = DeckWebView(this)
+        AppProfiles.attach(web, app.id)
+        BackgroundMedia.attach(web, app.name, AppTasks.intent(this, app.id))
+        web.presentAsBrowser()
+        web.setBackgroundColor(android.graphics.Color.rgb(15, 15, 15))
+
+        val engine = ScriptEngine(this, scriptRepository, lifecycleScope)
+        val client = DeckWebViewClient(
+            context = this,
+            adBlockEngine = adBlockEngine,
+            scriptEngine = engine,
+            webApp = app,
+            onPageFinishedCallback = { cookies.flush() },
+            onUserscriptLink = { link -> UserscriptInstallPrompt.fromUrl(this, scriptRepository, link) },
+            onRendererGone = {
+                Toast.makeText(this, "The page stopped working, reloading it", Toast.LENGTH_SHORT).show()
+                rendererGone = true
+                recreate()
+            }
+        )
+        val chrome = DeckWebChromeClient(
+            webApp = app,
+            onExternalLinkRequested = { uri -> openWindowLink(uri) },
+            onMediaRequested = { request, allowed -> permissions.requestMedia(request, allowed) },
+            onFileChooser = { callback, params -> files.choose(callback, params) },
+            onShowFullscreenVideo = { view, callback ->
+                fullscreenVideo.show(view, callback)
+                web.evaluateJavascript(IS_WIDE_VIDEO) { wide ->
+                    if (wide == "true" && fullscreenVideo.isShowing) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+            },
+            onHideFullscreenVideo = { fullscreenVideo.hide() },
+            onPopupHeld = { uri -> offerPopup(uri) }
+        )
+        web.webViewClient = client
+        web.webChromeClient = chrome
+        client.updateWebApp(app, settings)
+        chrome.updateWebApp(app, settings)
+        engine.attach(web, app.id)
+        engine.bridge.linkOwner = client.linkOwner()
+        WebDownloads.listen(this, web, cookies)
+
+        YouTubeModes.attach(web, youTubeMode)
+        SponsorBlock.attach(web, skippedParts)
+        YouTubeLook.attach(web, youTubeLook, soundOnly = youTubeMode != YouTubeModes.Mode.OFF, bar = false)
+        YouTubeBackground.attach(web, soundOnly = youTubeMode != YouTubeModes.Mode.OFF)
+        web.applySettings(settings, cookies)
+        // The page for browsing is zoomed with two fingers, a video isn't
+        web.settings.setSupportZoom(false)
+        AppStyling.applyTo(web, app.id, null)
+        web.settings.textZoom = PageTools.savedTextZoom(this, app.id)
+
+        val layer = VideoLayer(
+            this, web,
+            onToggle = { videoPages?.togglePlaying() },
+            onClosed = {
+                // Not there yet to be told, and its video would start with nobody looking
+                if (videoPages?.pause() != true) {
+                    videoPages?.forgetPage()
+                    web.loadUrl("about:blank")
+                }
+                web.media?.let(MediaPlaybackService::onEnded)
+                web.onPause()
+            },
+            onChanged = { onVideoMoved() }
+        )
+        layer.setBottomBar(bottomBarShare)
+        videos = layer
+        videoScripts = engine
+        videoPages = YouTubePages.attach(web, forVideos = true, object : YouTubePages.Listener {
+            override fun onBrowse(url: String) = goTo(url)
+            override fun onState(state: YouTubePages.State) = layer.show(state)
+            override fun onBackground(color: Int) {
+                web.setBackgroundColor(color)
+                layer.setBackgroundTone(color)
+            }
+        })
+        binding.containerRootLayout.addView(
+            layer, ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.MATCH_PARENT, ConstraintLayout.LayoutParams.MATCH_PARENT)
+        )
+        videoLogin = youTubeLogin()
+        showPoster(layer, url)
+        layer.open()
+        lifecycleScope.launch {
+            engine.register(web, if (userscriptsOn) scriptRepository.getEnabledScriptsList() else emptyList())
+            if (settings.adblock) adBlockEngine.awaitLoaded()
+            if (layer.isOpen) web.loadUrl(url)
+        }
+    }
+
+    // Behind a video, the page for browsing would only play its silent previews for nobody. It isn't put
+    // to sleep, or it would have to draw itself again each time the video is swiped down.
+    private fun onVideoMoved() {
+        showBars()
+        browsePages?.measureBar()
+        val covered = videos?.isFull == true
+        browsePages?.cover(covered)
+        if (covered) binding.deckWebview.evaluateJavascript(PAUSE_PREVIEWS, null)
+    }
+
+    /** A video on its side fills the screen, and everything else goes by the app's own setting. */
+    private fun showBars() {
+        watchingWide = videos?.isFull == true && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        configureFullscreen(isFullscreenEnabled)
+        if (watchingWide) WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     /** A window the page opened on another site without a link being tapped. It only opens if asked. */
@@ -571,10 +816,29 @@ class WebContainerActivity : CosmicActivity() {
         lifecycleScope.launch {
             val app = webAppRepository.getWebAppById(appId).first() ?: WebAppEntity(id = appId, name = "", url = initialUrl)
             currentApp = app
+            youTubeMode = YouTubeModes.of(this@WebContainerActivity, app)
+            YouTubeModes.attach(binding.deckWebview, youTubeMode)
+            offerMusic(app)
+            skippedParts = SponsorBlock.of(this@WebContainerActivity, app)
+            SponsorBlock.attach(binding.deckWebview, skippedParts)
+            youTubeLook = YouTubeLook.of(this@WebContainerActivity, app)
+            val settings = settingsFor(app)
+            splitsVideos = youTubeLook.on && youTubeMode != YouTubeModes.Mode.MUSIC && !settings.desktop && YouTubePages.isSupported
+            YouTubeLook.attach(binding.deckWebview, youTubeLook, soundOnly = youTubeMode != YouTubeModes.Mode.OFF, bar = !splitsVideos)
+            if (YouTubeModes.isYouTubeUrl(app.url)) YouTubeBackground.attach(binding.deckWebview, soundOnly = youTubeMode != YouTubeModes.Mode.OFF)
+            if (splitsVideos) browsePages = YouTubePages.attach(binding.deckWebview, forVideos = false, object : YouTubePages.Listener {
+                override fun onVideo(url: String) = openVideo(url)
+                override fun onShorts() {
+                    videos?.close()
+                }
+                override fun onBottomBar(share: Float) {
+                    bottomBarShare = share
+                    videos?.setBottomBar(share)
+                }
+            })
             identity.showInRecents(app)
             // Android brought back the page as it was, so there's nothing to wait for behind a splash
             appLook.apply(app, showSplash = restoredState == null)
-            val settings = app.effectiveSettings(this@WebContainerActivity)
             appliedSettings = settings
             binding.deckWebview.applySettings(settings, cookies)
             appliedForceDark = AppStyling.isForceDark(this@WebContainerActivity, appId)
@@ -583,8 +847,9 @@ class WebContainerActivity : CosmicActivity() {
             binding.deckWebview.settings.textZoom =
                 PageTools.savedTextZoom(this@WebContainerActivity, appId)
             pageZoom.set(PageTools.savedPageZoom(this@WebContainerActivity, appId))
-            webViewClient.updateWebApp(app, settings)
-            webChromeClient.updateWebApp(app, settings)
+            val shown = asShown(app)
+            webViewClient.updateWebApp(shown, settings)
+            webChromeClient.updateWebApp(shown, settings)
             scriptEngine.bridge.linkOwner = webViewClient.linkOwner()
 
             val prefs = getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE)
@@ -603,7 +868,7 @@ class WebContainerActivity : CosmicActivity() {
             scriptEngine.register(webView = binding.deckWebview, scripts = scripts)
 
             // Show HUD pill if matching userscripts are active
-            val matching = scripts.count { it.id !in scriptEngine.failedScripts && UserscriptMeta.parse(it.code).appliesTo(app.url) }
+            val matching = scripts.count { it.id !in scriptEngine.failedScripts && UserscriptMeta.parse(it.code).appliesTo(shown.url) }
             if (matching > 0) {
                 showScriptHud(matching)
             }
@@ -616,9 +881,14 @@ class WebContainerActivity : CosmicActivity() {
 
             // Start navigation
             val keepHttp = settings.allowHttp || app.url.startsWith("http://", ignoreCase = true)
-            val target = lastPage ?: intent.getStringExtra(EXTRA_NAVIGATE_URL) ?: app.startUrl ?: app.url
-            val startUrl = if (keepHttp) target else target.replaceFirst("http://", "https://")
-            binding.deckWebview.loadUrl(startUrl)
+            val target = lastPage ?: intent.getStringExtra(EXTRA_NAVIGATE_URL) ?: shown.startUrl ?: shown.url
+            val startUrl = pageFor(if (keepHttp) target else target.replaceFirst("http://", "https://"))
+            if (splitsVideos && YouTubePages.isVideo(startUrl)) {
+                binding.deckWebview.loadUrl(shown.startUrl?.takeUnless(YouTubePages::isVideo) ?: YouTubePages.HOME)
+                openVideo(startUrl)
+            } else {
+                binding.deckWebview.loadUrl(startUrl)
+            }
         }
     }
 
@@ -667,6 +937,8 @@ class WebContainerActivity : CosmicActivity() {
                     findInPage.hide()
                 } else if (assistiveBall.isOpen) {
                     hideQuickMenu()
+                } else if (videos?.isFull == true) {
+                    videos?.minimize()
                 } else if (binding.deckWebview.canGoBack()) {
                     binding.deckWebview.goBack()
                 } else {
@@ -706,7 +978,7 @@ class WebContainerActivity : CosmicActivity() {
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.isCtrlPressed) {
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_R -> { binding.deckWebview.reload(); return true }
+                    KeyEvent.KEYCODE_R -> { pageInFront.reload(); return true }
                     KeyEvent.KEYCODE_F -> { findInPage.show(); return true }
                 }
             } else if (event.isAltPressed) {
@@ -715,7 +987,7 @@ class WebContainerActivity : CosmicActivity() {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { if (binding.deckWebview.canGoForward()) binding.deckWebview.goForward(); return true }
                 }
             } else if (event.keyCode == KeyEvent.KEYCODE_F5) {
-                binding.deckWebview.reload()
+                pageInFront.reload()
                 return true
             }
         }
@@ -730,6 +1002,7 @@ class WebContainerActivity : CosmicActivity() {
         rememberPage()
         if (!isInPictureInPictureMode) {
             binding.deckWebview.onPause()
+            videos?.webView?.onPause()
         }
         super.onPause()
     }
@@ -737,6 +1010,7 @@ class WebContainerActivity : CosmicActivity() {
     override fun onResume() {
         super.onResume()
         binding.deckWebview.onResume()
+        videos?.takeIf { it.isOpen }?.webView?.onResume()
         usage.start()
     }
 
@@ -747,7 +1021,8 @@ class WebContainerActivity : CosmicActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (!rendererGone) binding.deckWebview.saveState(outState)
+        if (startingOver) return
+        if (!rendererGone) PageState.save(binding.deckWebview, outState)
         lastPage?.let { outState.putString(KEY_LAST_PAGE, it) }
     }
 
@@ -760,6 +1035,8 @@ class WebContainerActivity : CosmicActivity() {
         webNotifications = null
         if (clearCacheOnExit) binding.deckWebview.clearCache(true)
         scriptEngine.detach()
+        videoScripts?.detach()
+        videos?.webView?.destroy()
         binding.deckWebview.destroy()
         super.onDestroy()
     }

@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
@@ -145,6 +146,9 @@ abstract class CosmicActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         HighRefresh.apply(this)
+        // Coming back while a video plays, Android takes the screen it kept on for this window's own wish, and
+        // it would then stay on for every page after it. Views that still want it on ask again by themselves.
+        window.decorView.post { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         if (!bypassAppLock()) {
             AppLock.enforce(this, lockAppId()) { onAppUnlocked() }
         }

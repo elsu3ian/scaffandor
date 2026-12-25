@@ -5,8 +5,14 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
+import net.mangadot.scaffold.data.repository.WebAppRepository
+import net.mangadot.scaffold.engine.AppIcons
 import net.mangadot.scaffold.engine.AppLock
+import net.mangadot.scaffold.engine.AppProfiles
 import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.engine.ManifestInstall
 import net.mangadot.scaffold.ui.browser.QuickBrowserActivity
@@ -101,8 +107,23 @@ object AppTasks {
         CustomTabLauncher.forgetApp(context, appId)
         net.mangadot.scaffold.engine.AppStyling.clear(context, appId)
         net.mangadot.scaffold.engine.AppDomains.clear(context, appId)
+        net.mangadot.scaffold.engine.YouTubeModes.clear(context, appId)
+        net.mangadot.scaffold.engine.SponsorBlock.clear(context, appId)
+        net.mangadot.scaffold.engine.YouTubeLook.clear(context, appId)
         net.mangadot.scaffold.ui.shelf.ShelfCategories.clear(context, appId)
         AppLock.clearApp(context, appId)
+    }
+
+    /** Takes an app off the shelf with everything kept for it. It may be the very app this was asked from. */
+    suspend fun remove(context: Context, repository: WebAppRepository, app: WebAppEntity) {
+        val appContext = context.applicationContext
+        withContext(NonCancellable) {
+            close(appContext, app.id)
+            repository.deleteWebAppById(app.id)
+            AppIcons.delete(appContext, app.id)
+            AppProfiles.delete(appContext, app.id)
+        }
+        Toast.makeText(appContext, "Removed ${app.name} from Shelf", Toast.LENGTH_SHORT).show()
     }
 
     /** Closes its open page, and it opens next time at its start page. */

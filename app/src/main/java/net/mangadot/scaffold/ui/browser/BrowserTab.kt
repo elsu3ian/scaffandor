@@ -1,6 +1,9 @@
 package net.mangadot.scaffold.ui.browser
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Bundle
+import android.webkit.CookieManager
 import kotlinx.coroutines.Job
 import net.mangadot.scaffold.engine.DeckWebView
 import net.mangadot.scaffold.engine.PageZoom
@@ -25,6 +28,16 @@ class BrowserTab(var url: String?, var title: String, val incognito: Boolean = f
     var heldPopup: TappedLink? = null
     // Script setup still under way, which must not reach a page that has since closed
     var setup: Job? = null
+    val load = PageLoad()
+    /** The logins its page uses, which for an incognito tab aren't the browser's. */
+    var cookies: CookieManager? = null
+    var icon: Bitmap? = null
+    /** How it looked when the tab list last opened over it. */
+    var preview: Bitmap? = null
+    // The back history of a closed tab that was brought back, until its page is made again
+    var savedState: Bundle? = null
+    /** Opened by a link in another app, which going back returns to. */
+    var fromOutside = false
 }
 
 /** The tabs reopened after the app is ended, which a page's own back history doesn't survive for background tabs. */

@@ -592,7 +592,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Ad-blocking filter lists"
+                        android:text="Filter lists and SponsorBlock"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -613,7 +613,7 @@
                     android:visibility="gone"
                     android:paddingHorizontal="12dp"
                     android:paddingBottom="12dp"
-                    android:text="Scaffandor downloads these lists from their publishers. They aren't part of the app, and each stays under its own license.\n\nEasyList and EasyPrivacy: The EasyList authors\nuBlock filters, privacy, badware, unbreak and quick fixes: The uBlock Origin project\nAd and tracking server list: Peter Lowe\nMobile ads filter: AdGuard\n\nThe scripts and stand-in files some rules call for are downloaded the same way: uBlock Origin's under the GNU GPLv3, and Brave's. None of them is part of the app.\n\nScaffandor isn't made by or affiliated with any of them."
+                    android:text="Scaffandor downloads these lists from their publishers. They aren't part of the app, and each stays under its own license.\n\nEasyList and EasyPrivacy: The EasyList authors\nuBlock filters, privacy, badware, unbreak and quick fixes: The uBlock Origin project\nAd and tracking server list: Peter Lowe\nMobile ads filter: AdGuard\n\nThe parts to skip in YouTube videos come from SponsorBlock (https://sponsor.ajay.app) and the viewers who mark them, under CC BY-NC-SA 4.0.\n\nThe scripts and stand-in files some rules call for are downloaded the same way: uBlock Origin's under the GNU GPLv3, and Brave's. None of them is part of the app.\n\nScaffandor isn't made by or affiliated with any of them."
                     android:textColor="@color/text_muted"
                     android:textSize="10sp"
                     android:fontFamily="monospace" />

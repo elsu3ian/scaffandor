@@ -2,46 +2,66 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingVertical="8dp"
-    android:paddingStart="24dp"
-    android:paddingEnd="12dp"
-    android:background="?attr/selectableItemBackground">
+    android:layout_margin="6dp"
+    android:background="@drawable/bg_tab_card"
+    android:orientation="vertical">
 
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp">
+
+        <net.mangadot.scaffold.ui.browser.SiteIconView
+            android:id="@+id/tab_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp" />
 
         <TextView
             android:id="@+id/tab_tv_title"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:textColor="@color/text_primary"
-            android:textSize="14sp"
-            android:maxLines="1"
-            android:ellipsize="end" />
+            android:textSize="12sp" />
 
-        <TextView
-            android:id="@+id/tab_tv_url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:textColor="@color/text_muted"
-            android:textSize="11sp"
-            android:maxLines="1"
-            android:ellipsize="middle" />
+        <ImageButton
+            android:id="@+id/tab_btn_close"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close tab"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close" />
     </LinearLayout>
 
-    <ImageButton
-        android:id="@+id/tab_btn_close"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:padding="9dp"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_close"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Close tab" />
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="190dp"
+        android:background="@color/bg_primary">
+
+        <TextView
+            android:id="@+id/tab_tv_site"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:paddingHorizontal="12dp"
+            android:textColor="@color/text_muted"
+            android:textSize="13sp" />
+
+        <ImageView
+            android:id="@+id/tab_iv_preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="matrix" />
+    </FrameLayout>
 </LinearLayout>

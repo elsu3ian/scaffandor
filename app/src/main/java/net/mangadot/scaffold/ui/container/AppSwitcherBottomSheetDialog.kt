@@ -12,7 +12,9 @@ import net.mangadot.scaffold.ui.shelf.AppAdapter
 
 class AppSwitcherBottomSheetDialog(
     private val apps: List<WebAppEntity>,
-    private val onAppSelected: (WebAppEntity) -> Unit
+    private val blockedCounts: Map<String, Long>,
+    private val onAppSelected: (WebAppEntity) -> Unit,
+    private val onAppOptions: (WebAppEntity) -> Unit
 ) : CosmicBottomSheet() {
 
     private var _binding: LayoutBottomSheetAppSwitcherBinding? = null
@@ -37,9 +39,13 @@ class AppSwitcherBottomSheetDialog(
                 dismiss()
                 onAppSelected(app)
             },
-            onAppOptionsClick = {}
+            onAppOptionsClick = { app ->
+                dismiss()
+                onAppOptions(app)
+            }
         )
         adapter.currentLayoutMode = AppAdapter.LayoutMode.LIST
+        adapter.blockedCounts = blockedCounts
 
         binding.rvSwitcherApps.layoutManager = LinearLayoutManager(requireContext())
         binding.rvSwitcherApps.adapter = adapter

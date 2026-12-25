@@ -4,6 +4,43 @@ What changed in each version of Scaffandor, which was called Scraffold up to 1.1
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Skip parts of YouTube videos**: Skips sponsors, intros, reminders to subscribe, the parts of music videos that aren't music, and more, as marked by viewers on SponsorBlock. Pick what to skip in the YouTube app's settings, under Skip parts of videos. It's off until you do, and every skip can be undone.
+- **App-like YouTube**: Videos slide up over the page you're on. Swipe one down, or press back, and it shrinks to a small player that keeps playing while you browse; swipe it down again to close it. Turn the phone and the video fills the screen. It also hides the buttons and popups for YouTube's own app, stops taps from flashing or selecting text, and starts videos at the quality you choose. Turn it on in the YouTube app's settings.
+- **The bottom bar on Shorts**: With App-like YouTube on, it stays there too, and the video ends above it, so less of its sides is cut off.
+- **Save next to a Short**: A button beside the video, in place of looking for it in the menu.
+- **Bookmarks**: Tap the star in the browser's menu to keep a page. Bookmarks have their own page with a search box, show up as you type an address, and are part of your backup.
+- **Shortcuts on the browser's start page**: The sites you use most, a search box and your latest pages. Hold a shortcut to remove it. Incognito tabs get a start page of their own that doesn't show your history.
+- **Pick your search engine**: Google, DuckDuckGo, Brave Search, Bing, Startpage or Ecosia, from the browser's menu.
+- **Search suggestions as you type**: Off until you turn them on, because they send what you type to your search engine. Addresses and incognito tabs are left out.
+- **Camera, microphone and location in the browser**: Sites can now ask, and you choose each time. Before, they were always refused.
+- **Open links from other apps**: Pick Scaffandor as your browser and links open in a new tab. Pressing back returns you to the app you came from.
+
+### Changed
+- **An app's settings save by themselves**: Each switch counts the moment you flip it, and there's no Save button to forget. A new name or address is saved when you leave its field.
+- **Less data when you leave YouTube**: With the screen off or another app open, only the sound matters, so the picture is loaded at its smallest size. Your quality comes back when you do, and the sound stays as good as it was.
+- **Icons, Grid and List moved into Customize**: The tabs are gone from the shelf, so your categories have the row to themselves. Scaffandor now remembers the view you pick.
+- **A new address bar**: It shows the site you're on, and the whole address when you tap it. It suggests pages from your history and bookmarks as you type, has a button to clear it, and reload turns into stop while a page loads. The bar slides away as you scroll down and comes back as you scroll up.
+- **A new tab list**: Tabs are cards with a picture of the page. Swipe one away to close it, with an undo, and find incognito tabs on a side of their own.
+- **New browser menus**: The menu has icons, with back, forward, bookmark, share and reload along the top. Holding a link or picture now also lets you open it in an incognito tab, share it, or copy a picture's address.
+- **History by day**: Browser history is grouped by day, and you can search it.
+- **Pages opened from a link in an app** have a menu too, with find in page, desktop site, share and copy link.
+
+### Fixed
+- **Crash when leaving some sites**: Sites that keep a lot of data in their page history could close the whole app, and stop its sound, the moment you left it or turned off the screen.
+- The three dots next to an app work in the list you open by holding the ball, and each app shows how much was blocked in it.
+- The shield's count for a site was too low, because it started over just as the page opened.
+- Pasting a full address after the https:// already in the address box no longer adds the app with a broken address.
+- **Sound that stopped with the screen off**: YouTube muted the next video in a list when it started by itself, the phone could fall asleep between two parts of a video, and a page that was slow to answer was closed. Play on the notification now also works after a long pause.
+- **The screen turns off by itself again**: It stayed on when a site asked for that, when a silent video played by itself, and on every page after a video. Now only a video you're watching or a file being saved keeps it on.
+- **Less battery use**: Previews no longer play behind an open YouTube video, a closed small player goes to sleep, and the shelf doesn't measure the cache every time you return.
+- **Clear messages when a page doesn't open**: The browser says whether you're offline, the address is wrong, the site is down or it isn't safe, with a button to try again.
+- Holding a link in an incognito tab and downloading it no longer uses your normal logins.
+
+---
+
 ## [1.2.1] - 2026-12-24
 
 > **Coming from 1.2.0-beta or older?** This version has a new app ID, so Android installs it next to the old Scaffandor instead of over it. Back up your apps in the old one's Settings, install this version, restore the backup in it, then uninstall the old one. You'll need to sign in to your sites again, and set up app locks, categories, dark mode, custom CSS and extra domains again. This happens only once.

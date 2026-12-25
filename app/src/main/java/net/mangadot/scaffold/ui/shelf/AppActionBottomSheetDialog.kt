@@ -9,12 +9,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import net.mangadot.scaffold.ui.theme.CosmicBottomSheet
 import net.mangadot.scaffold.R
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
+import net.mangadot.scaffold.data.repository.WebAppRepository
 import net.mangadot.scaffold.data.settings.WebAppSettings
 import net.mangadot.scaffold.data.settings.effectiveSettings
 import net.mangadot.scaffold.data.settings.withSettings
@@ -27,6 +31,28 @@ import net.mangadot.scaffold.ui.container.AppTasks
 import net.mangadot.scaffold.ui.theme.showCosmic
 import net.mangadot.scaffold.ui.settings.WebAppSettingsActivity
 import net.mangadot.scaffold.ui.userscript.UserscriptsActivity
+
+/** An app's options, the same from the shelf and from the list of apps the ball opens. */
+fun AppCompatActivity.showAppOptions(
+    app: WebAppEntity,
+    repository: WebAppRepository,
+    onLaunch: (WebAppEntity) -> Unit,
+    onUpdated: (WebAppEntity) -> Unit = {},
+    onCategoryChanged: () -> Unit = {}
+) {
+    AppActionBottomSheetDialog(
+        app = app,
+        onLaunch = onLaunch,
+        onDelete = { target -> lifecycleScope.launch { AppTasks.remove(this@showAppOptions, repository, target) } },
+        onUpdate = { updated ->
+            lifecycleScope.launch {
+                repository.updateWebApp(updated)
+                onUpdated(updated)
+            }
+        },
+        onCategoryChanged = onCategoryChanged
+    ).show(supportFragmentManager, AppActionBottomSheetDialog.TAG)
+}
 
 class AppActionBottomSheetDialog(
     private val app: WebAppEntity,

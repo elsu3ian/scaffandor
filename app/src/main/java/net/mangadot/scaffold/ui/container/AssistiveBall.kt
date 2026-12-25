@@ -151,6 +151,7 @@ class AssistiveBall(
 
     private fun open() {
         isOpen = true
+        val buttons = buttons.filter { it.visibility != View.GONE }
         // More buttons take a wider arc, so they stay clear of each other
         val fitted = (BUTTON_SPACING_DP * (buttons.size - 1) / (2 * Math.toRadians(SWEEP_DEGREES.toDouble()))).toInt()
         val radius = dp(maxOf(RADIUS_DP, fitted))

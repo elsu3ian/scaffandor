@@ -43,7 +43,8 @@ enum class ShelfSort(private val startsDescending: Boolean) {
         private const val KEY_SORT = "sort"
         private const val KEY_DESCENDING = "descending_"
 
-        private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        /** How the shelf is set up: its order, and how it shows the apps. */
+        internal fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         fun load(context: Context): ShelfSort {
             return entries.getOrElse(prefs(context).getInt(KEY_SORT, RECENT.ordinal)) { RECENT }

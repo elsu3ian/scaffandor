@@ -79,6 +79,9 @@ private fun nameFromHost(url: String): String {
     }
 }
 
+/** The address field starts out with https:// in it, and an address pasted after that brings its own. */
+internal fun cleanAddress(typed: String) = typed.trim().replace(Regex("^(https?://\\s*)+(?=https?://)", RegexOption.IGNORE_CASE), "")
+
 class AddWebAppBottomSheetDialog(
     private val initialName: String = "",
     private val initialUrl: String = "",
@@ -132,7 +135,7 @@ class AddWebAppBottomSheetDialog(
         }
 
         binding.btnAddSave.setOnClickListener {
-            val url = binding.etAddUrl.text.toString().trim()
+            val url = cleanAddress(binding.etAddUrl.text.toString())
             // Left empty, the app is named by the site's manifest or its host
             val name = binding.etAddName.text.toString().trim()
 

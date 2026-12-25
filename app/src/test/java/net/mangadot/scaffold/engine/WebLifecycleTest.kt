@@ -16,6 +16,14 @@ class WebLifecycleTest {
     }
 
     @Test
+    fun screenStaysOnOnlyForWatchedVideosAndSaving() {
+        assertFalse(WebLifecycle.shouldHoldScreen(asked = true, watched = false, savingFile = false))
+        assertFalse(WebLifecycle.shouldHoldScreen(asked = false, watched = true, savingFile = false))
+        assertTrue(WebLifecycle.shouldHoldScreen(asked = true, watched = true, savingFile = false))
+        assertTrue(WebLifecycle.shouldHoldScreen(asked = false, watched = false, savingFile = true))
+    }
+
+    @Test
     fun pausedMediaLimitIsBounded() {
         assertEquals(90_000L, MediaPlaybackService.PAUSED_LIMIT_MS)
     }

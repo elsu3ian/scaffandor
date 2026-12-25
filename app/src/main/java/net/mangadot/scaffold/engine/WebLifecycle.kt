@@ -118,4 +118,9 @@ object WebLifecycle {
     internal fun shouldPauseTimers(startedCount: Int, hasBackgroundMedia: Boolean): Boolean {
         return startedCount <= 0 && !hasBackgroundMedia
     }
+
+    /** Whether a page keeps the screen on. The engine [asked] for more than videos being [watched]. */
+    internal fun shouldHoldScreen(asked: Boolean, watched: Boolean, savingFile: Boolean): Boolean {
+        return savingFile || (asked && watched)
+    }
 }

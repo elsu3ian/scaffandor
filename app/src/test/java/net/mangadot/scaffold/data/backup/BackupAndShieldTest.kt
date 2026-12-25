@@ -32,4 +32,16 @@ class BackupAndShieldTest {
         assertNull(parsed.customTabApps)
         assertNull(parsed.ownLoginApps)
     }
+
+    @Test
+    fun readsBackupsUnderAnotherName() {
+        val backup = BackupManager.BackupFile(settings = mapOf("other_text_zoom" to mapOf("app" to 120), "unrelated" to mapOf("x" to 1)))
+
+        val own = BackupManager.asOwn(backup, "other-backup")!!
+        assertEquals(setOf("scraffold_text_zoom", "unrelated"), own.settings.keys)
+        assertEquals("scraffold-backup", own.format)
+
+        assertNull(BackupManager.asOwn(backup, null))
+        assertNull(BackupManager.asOwn(backup, "something else"))
+    }
 }

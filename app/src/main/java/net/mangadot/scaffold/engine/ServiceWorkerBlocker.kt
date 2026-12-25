@@ -47,8 +47,9 @@ object ServiceWorkerBlocker {
         controller.setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
                 SharedWorkerShim.intercept(request)?.let { return it }
-                val app = (appId ?: appFor(request))?.let { apps[it] }
-                val adblock = app?.adblock ?: GlobalWebSettingsStore.adblock(appContext)
+                val id = appId ?: appFor(request)
+                val app = id?.let { apps[it] }
+                val adblock = YouTubeModes.isOn(appContext, id) || app?.adblock ?: GlobalWebSettingsStore.adblock(appContext)
                 return if (adblock) engine.intercept(request, app?.host) else null
             }
         })

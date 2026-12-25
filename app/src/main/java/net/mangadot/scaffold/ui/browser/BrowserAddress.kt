@@ -6,7 +6,6 @@ import android.util.Patterns
 /** What the browser treats as a page, a sign-in, or a search, from what's typed or loaded. */
 object BrowserAddress {
 
-    private const val SEARCH_URL = "https://www.google.com/search?q="
     private val SIGN_IN_HOST = Regex("^(accounts|login|signin|auth|sso)\\.",RegexOption.IGNORE_CASE)
     // Cloudflare's "Just a moment" check adds this to the address while it runs
     private const val SECURITY_CHECK_TOKEN = "__cf_chl"
@@ -24,10 +23,14 @@ object BrowserAddress {
             url.contains(SECURITY_CHECK_TOKEN)
     }
 
+    /** Whether [text] can be opened as it's typed, rather than looked up. */
+    fun isAddress(text: String): Boolean = isWebPage(text) ||
+        !text.contains(' ') && !text.contains(':') && Patterns.WEB_URL.matcher(text).matches()
+
     /** An address opens as it is, and anything else, javascript: included, is searched for. */
-    fun addressFor(text: String): String = when {
+    fun addressFor(text: String, engine: SearchEngine): String = when {
         isWebPage(text) -> text
-        !text.contains(' ') && !text.contains(':') && Patterns.WEB_URL.matcher(text).matches() -> "https://$text"
-        else -> SEARCH_URL + Uri.encode(text)
+        isAddress(text) -> "https://$text"
+        else -> engine.search(text)
     }
 }

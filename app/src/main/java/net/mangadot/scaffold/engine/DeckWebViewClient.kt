@@ -68,6 +68,8 @@ class DeckWebViewClient(
 
         // 1. Ad and tracker blocking
         if (settings.adblock) {
+            // A page's first requests can come before word of the page itself, and count for its site too
+            if (request.isForMainFrame) (view as? DeckWebView)?.shieldStats?.enter(request.url.host)
             adBlockEngine.intercept(request, pageHost, (view as? DeckWebView)?.shieldStats)?.let {
                 adBlockEngine.recordBlockedForApp(webApp.id)
                 return it

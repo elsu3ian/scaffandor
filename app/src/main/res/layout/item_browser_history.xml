@@ -7,6 +7,12 @@
     android:paddingVertical="9dp"
     android:background="?attr/selectableItemBackground">
 
+    <net.mangadot.scaffold.ui.browser.SiteIconView
+        android:id="@+id/history_icon"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="12dp" />
+
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -18,7 +24,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:maxLines="1"
             android:ellipsize="end" />
 
@@ -35,9 +41,9 @@
 
     <ImageButton
         android:id="@+id/history_btn_remove"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:padding="8dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:padding="11dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_close"
         android:background="?attr/selectableItemBackgroundBorderless"

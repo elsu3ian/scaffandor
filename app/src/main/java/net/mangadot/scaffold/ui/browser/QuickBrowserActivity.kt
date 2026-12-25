@@ -3,49 +3,53 @@ package net.mangadot.scaffold.ui.browser
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.res.ColorStateList
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.graphics.Bitmap
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.Message
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebIconDatabase
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.snackbar.Snackbar
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.R
 import net.mangadot.scaffold.data.db.AppDatabase
 import net.mangadot.scaffold.data.db.dao.BrowserHistoryDao
 import net.mangadot.scaffold.data.db.entity.BrowserHistoryEntity
+import net.mangadot.scaffold.data.db.entity.WebAppEntity
 import net.mangadot.scaffold.data.repository.ScriptRepository
 import net.mangadot.scaffold.data.repository.WebAppRepository
 import net.mangadot.scaffold.data.settings.GlobalWebSettingsStore
@@ -56,6 +60,7 @@ import net.mangadot.scaffold.engine.AppProfiles
 import net.mangadot.scaffold.engine.BackgroundMedia
 import net.mangadot.scaffold.engine.CustomTabLauncher
 import net.mangadot.scaffold.engine.DeckWebView
+import net.mangadot.scaffold.engine.PageState
 import net.mangadot.scaffold.engine.PageZoom
 import net.mangadot.scaffold.engine.ScriptEngine
 import net.mangadot.scaffold.engine.SharedWorkerShim
@@ -64,7 +69,6 @@ import net.mangadot.scaffold.engine.WebDownloads
 import net.mangadot.scaffold.ui.container.AppSwitcherBottomSheetDialog
 import net.mangadot.scaffold.ui.downloads.DownloadFiles
 import net.mangadot.scaffold.ui.container.AppTasks
-import net.mangadot.scaffold.ui.browser.BrowserAddress.addressFor
 import net.mangadot.scaffold.ui.browser.BrowserAddress.isSignIn
 import net.mangadot.scaffold.ui.browser.BrowserAddress.isWebPage
 import net.mangadot.scaffold.ui.container.AssistiveBall
@@ -75,10 +79,12 @@ import net.mangadot.scaffold.ui.container.ElementPicker
 import net.mangadot.scaffold.ui.container.PageTools
 import net.mangadot.scaffold.ui.container.ShieldMeter
 import net.mangadot.scaffold.ui.shelf.showAddWebApp
+import net.mangadot.scaffold.ui.shelf.showAppOptions
 import net.mangadot.scaffold.ui.theme.CosmicAccent
 import net.mangadot.scaffold.ui.theme.CosmicActivity
 import net.mangadot.scaffold.ui.theme.CosmicTheme
 import net.mangadot.scaffold.ui.theme.CosmicThemeStore
+import net.mangadot.scaffold.ui.theme.dialogField
 import net.mangadot.scaffold.ui.theme.showCosmic
 import java.util.concurrent.ConcurrentHashMap
 
@@ -95,12 +101,12 @@ class QuickBrowserActivity : CosmicActivity() {
     private lateinit var scripts: ScriptRepository
     private lateinit var cookies: CookieManager
     private lateinit var history: BrowserHistoryDao
-    private val historyAdapter = BrowserHistoryAdapter(onClick = { open(it.url) })
-    private val allHistoryAdapter = BrowserHistoryAdapter(
-        onClick = { open(it.url) },
-        onRemove = { visit -> lifecycleScope.launch { history.delete(visit.url) } }
-    )
-    private var allHistoryWatch: Job? = null
+    private lateinit var addressBar: AddressBar
+    private lateinit var startPage: StartPage
+    private lateinit var pageList: PageList
+    private lateinit var switcher: TabSwitcher
+    private lateinit var errorPanel: PageErrorPanel
+    private lateinit var hidingBar: HidingBar
     private lateinit var assistiveBall: AssistiveBall
     private var appliedTheme: CosmicTheme? = null
     private var adblock = true
@@ -113,6 +119,10 @@ class QuickBrowserActivity : CosmicActivity() {
     private var rendererGone = false
     private var appliedScripts: List<Pair<String, Long>>? = null
     private val files = FileChooser(this)
+    private val permissions = SitePermissions(this)
+    private val defaultBrowser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (DefaultBrowser.isThisApp(this)) Toast.makeText(this, "Links will open here", Toast.LENGTH_SHORT).show()
+    }
     private val fullscreenVideo = FullscreenVideo(this)
     private lateinit var findInPage: FindInPageBar
 
@@ -123,6 +133,8 @@ class QuickBrowserActivity : CosmicActivity() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             SharedWorkerShim.intercept(request)?.let { return it }
             (view as? DeckWebView)?.watchRequest(request)
+            // A page's first requests can come before word of the page itself, and count for its site too
+            if (request.isForMainFrame) (view as? DeckWebView)?.shieldStats?.enter(request.url.host)
             if (adblock) {
                 adBlockEngine.intercept(request, pageHosts[view], (view as? DeckWebView)?.shieldStats)?.let {
                     adBlockEngine.recordBlockedForApp(BROWSER_ID)
@@ -144,14 +156,17 @@ class QuickBrowserActivity : CosmicActivity() {
                 return false
             }
             if (scheme == "http" || scheme == "https") {
-                if (request.isForMainFrame) (view as? DeckWebView)?.beforeNavigation(request.url.toString())
+                if (request.isForMainFrame) {
+                    (view as? DeckWebView)?.beforeNavigation(request.url.toString())
+                    tab?.load?.setOff(request.url.toString())
+                }
                 return false
             }
             ExternalLinks.openNative(this@QuickBrowserActivity, request.url)
             return true
         }
 
-        override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             // Where the opener sets a window's address in script, this is the first it's heard of
             val tab = tabFor(view)
             if (tab?.heldPopup != null && isWebPage(url) && !admitPopup(tab, Uri.parse(url))) {
@@ -159,27 +174,64 @@ class QuickBrowserActivity : CosmicActivity() {
                 return
             }
             (view as? DeckWebView)?.pageStarted(url)
-            if (view === current.web) showAddress(url)
+            tab?.load?.started(url)
+            tab?.icon = null
+            if (view === current.web) {
+                permissions.leftPage()
+                hidingBar.show()
+                showAddress()
+            }
             Uri.parse(url).host?.let { pageHosts[view] = it.lowercase() }
             (view as? DeckWebView)?.shieldStats?.enter(Uri.parse(url).host)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             cookies.flush()
-            if (view === current.web) showArrows()
-            tabFor(view)?.scriptEngine?.onPageFinished(view)
+            val tab = tabFor(view)
+            tab?.load?.finished()
+            if (tab != null) arrived(tab)
+            if (tab === current) {
+                showAddress()
+                showArrows()
+            }
+            tab?.scriptEngine?.onPageFinished(view)
+        }
+
+        override fun onPageCommitVisible(view: WebView, url: String) {
+            tabFor(view)?.let(::arrived)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            val description = error.description?.toString().orEmpty()
+            // Stopped by hand, or by another page taking its place
+            if (ABORTED in description) return
+            val online = PageErrorPanel.isOnline(this@QuickBrowserActivity)
+            failed(view, PageError.of(request.url.toString(), error.errorCode, description, online))
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            handler.cancel()
+            // A picture or script on a site with a bad certificate is only left out
+            val target = tabFor(view)?.load?.target.orEmpty()
+            if (PageText.site(error.url) == PageText.site(target)) failed(view, PageError(target, PageError.Kind.UNSAFE))
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-            if (view === current.web) {
-                showAddress(url)
+            val tab = tabFor(view)
+            if (isWebPage(url) && !isSignIn(url)) {
+                tab?.url = url
+                saveTabs()
+            }
+            if (tab === current) {
+                showAddress()
                 showArrows()
             }
-            if (!isWebPage(url) || isSignIn(url)) return
-            val tab = tabFor(view)
-            tab?.url = url
-            saveTabs()
-            if (isReload || tab?.incognito == true) return
+            if (!isWebPage(url) || isSignIn(url) || tab == null) return
+            // A page that never opened isn't one that was visited
+            if (tab.incognito || tab.load.failed) return
+            // Trying a failed page again counts as a reload, though this is the first time it opened
+            if (isReload && tab.load.error == null) return
             lifecycleScope.launch {
                 history.insert(BrowserHistoryEntity(url, view.title.orEmpty()))
                 history.keepRecent(HISTORY_LIMIT)
@@ -219,14 +271,18 @@ class QuickBrowserActivity : CosmicActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
+        // Without this, WebView never asks sites for their icons
+        @Suppress("DEPRECATION")
+        WebIconDatabase.getInstance().open(cacheDir.path)
+
         setupControls()
         findInPage = FindInPageBar(this, binding.browserPages) { current.web }
         setupBall()
-        observeHistory()
         setupBackNavigation()
 
         loadTabs()
         select(current, savedInstanceState?.getBundle(KEY_PAGE))
+        observeHistory()
         handleOpenUrlIntent(intent)
     }
 
@@ -240,8 +296,12 @@ class QuickBrowserActivity : CosmicActivity() {
         val url = intent?.getStringExtra(EXTRA_OPEN_URL)?.trim() ?: return
         intent.removeExtra(EXTRA_OPEN_URL)
         if (!isWebPage(url)) return
-        if (!atStart) {
+        pageList.hide()
+        switcher.hide()
+        // Asked for from outside, so it doesn't belong among the incognito tabs
+        if (!atStart || current.incognito) {
             val tab = newTab(url, null)
+            tab.fromOutside = true
             select(tab)
         } else {
             open(url)
@@ -260,6 +320,7 @@ class QuickBrowserActivity : CosmicActivity() {
             AppProfiles.attach(web, BROWSER_ID)
             cookies
         }
+        tab.cookies = tabCookies
         BackgroundMedia.attach(web, if (tab.incognito) "Incognito" else "Browser", AppTasks.browserIntent(this))
         web.presentAsBrowser()
         web.shield?.enabled = adblock
@@ -269,9 +330,10 @@ class QuickBrowserActivity : CosmicActivity() {
         }
         tab.pageZoom = PageZoom(web)
         if (tab.desktop) web.desktopMode = true
-        web.webChromeClient = PageChromeClient()
+        web.webChromeClient = PageChromeClient(web)
         WebDownloads.listen(this, web, tabCookies) { url -> stayOnPage(web, url) }
-        web.setOnLongClickListener { showLinkMenu(web) }
+        web.setOnLongClickListener { linkMenu(web, tabCookies).show() }
+        hidingBar.watch(web) { tab === current && !atStart }
         binding.browserPages.addView(web, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         tab.web = web
         val engine = ScriptEngine(this, scripts, lifecycleScope)
@@ -283,6 +345,7 @@ class QuickBrowserActivity : CosmicActivity() {
             engine.register(web, enabled)
             if (adblock) adBlockEngine.awaitLoaded()
             if (tab.web !== web) return@launch
+            if (!tab.url.isNullOrEmpty()) tab.load.setOff(tab.url)
             if (state?.let(web::restoreState) != null && isWebPage(web.url.orEmpty())) return@launch
             val target = tab.url
             if (!target.isNullOrEmpty() && web.url != target) web.loadUrl(target)
@@ -302,13 +365,14 @@ class QuickBrowserActivity : CosmicActivity() {
             if (tab === current) showStart() else tab.url = null
         } else {
             tab.url = shown
-            if (tab === current && !binding.browserEtAddress.hasFocus()) binding.browserEtAddress.setText(shown)
+            tab.load.finished()
+            if (tab === current) showAddress()
         }
         saveTabs()
     }
 
     private fun select(tab: BrowserTab, state: Bundle? = null) {
-        hideHistory()
+        if (findInPage.isShowing) findInPage.hide()
         current = tab
         tab.heldPopup = null
         tabs.forEach { other ->
@@ -317,19 +381,61 @@ class QuickBrowserActivity : CosmicActivity() {
                 it.onPause()
             }
         }
-        val web = webFor(tab, state)
+        val web = webFor(tab, state ?: tab.savedState)
+        tab.savedState = null
         applySizes(tab, web)
         web.onResume()
-        web.visibility = if (atStart) View.INVISIBLE else View.VISIBLE
-        binding.browserStart.visibility = if (atStart) View.VISIBLE else View.GONE
+        addressBar.stopEditing()
+        addressBar.setIncognito(tab.incognito)
+        hidingBar.show(animated = false)
         binding.browserProgress.visibility = View.INVISIBLE
-        binding.browserEtAddress.clearFocus()
-        binding.browserEtAddress.hint = if (tab.incognito) "Incognito: search or enter address" else "Search or enter address"
-        binding.browserEtAddress.setText(tab.url.orEmpty())
+        showPage()
+        showAddress()
         if (!atStart) web.requestFocus()
         showTabCount()
         showArrows()
         saveTabs()
+    }
+
+    /** Puts the start page, the page or what went wrong with it on screen, whichever this tab is at. */
+    private fun showPage() {
+        startPage.show(atStart, current.incognito)
+        current.web?.visibility = if (atStart) View.INVISIBLE else View.VISIBLE
+        errorPanel.show(current.load.error?.takeIf { !atStart })
+    }
+
+    private fun failed(view: WebView, error: PageError) {
+        val tab = tabFor(view) ?: return
+        tab.load.fail(error)
+        tab.title = ""
+        if (tab !== current) return
+        hidingBar.show()
+        showPage()
+        showAddress()
+        binding.browserProgress.visibility = View.INVISIBLE
+        binding.browserPull.onProgress(100)
+    }
+
+    private fun arrived(tab: BrowserTab) {
+        if (tab.load.arrived() && tab === current) showPage()
+    }
+
+    private fun reload() {
+        val web = current.web ?: return
+        if (atStart) return
+        val error = current.load.error
+        current.load.setOff(error?.url ?: web.url)
+        // Where the failed page never took the place of the one before, reloading would bring that one back
+        if (error != null && !PageText.samePage(web.url.orEmpty(), error.url)) web.loadUrl(error.url) else web.reload()
+        showAddress()
+    }
+
+    private fun stop() {
+        current.web?.stopLoading()
+        current.load.finished()
+        binding.browserProgress.visibility = View.INVISIBLE
+        binding.browserPull.onProgress(100)
+        showAddress()
     }
 
     /** Page and font size apply to the whole browser, so a tab catches up when it's shown. */
@@ -343,7 +449,8 @@ class QuickBrowserActivity : CosmicActivity() {
     }
 
     private fun showTabCount() {
-        binding.browserBtnTabs.text = tabs.size.toString()
+        binding.browserTvTabs.text = if (tabs.size > 99) ":D" else tabs.size.toString()
+        binding.browserBtnTabs.contentDescription = if (tabs.size == 1) "1 tab open" else "${tabs.size} tabs open"
     }
 
     private fun newTab(url: String? = null, opener: BrowserTab? = null, incognito: Boolean = false): BrowserTab {
@@ -387,82 +494,86 @@ class QuickBrowserActivity : CosmicActivity() {
     }
 
     private fun showTabs() {
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Tabs")
-            .setView(ScrollView(this).apply { addView(list) })
-            .setNegativeButton("Close", null)
-            .setNeutralButton("Incognito") { _, _ -> openNewTab(incognito = true) }
-            .setPositiveButton("New tab") { _, _ -> openNewTab() }
-            .showCosmic()
-        tabs.forEach { tab ->
-            val row = layoutInflater.inflate(R.layout.item_browser_tab, list, false)
-            val title = row.findViewById<TextView>(R.id.tab_tv_title)
-            val baseTitle = tab.title.ifEmpty { tab.url?.let { Uri.parse(it).host } ?: "New tab" }
-            title.text = if (tab.incognito) "[Incognito] $baseTitle" else baseTitle
-            if (tab === current) title.setTextColor(CosmicAccent.color)
-            row.findViewById<TextView>(R.id.tab_tv_url).text = tab.url ?: "Start page"
-            row.setOnClickListener {
-                dialog.dismiss()
-                select(tab)
-            }
-            row.findViewById<ImageButton>(R.id.tab_btn_close).setOnClickListener {
-                list.removeView(row)
-                closeTab(tab)
-                if (list.childCount == 0) dialog.dismiss()
-            }
-            list.addView(row)
+        addressBar.stopEditing()
+        val web = current.web
+        if (atStart || web == null || current.load.error != null) {
+            current.preview = null
+            switcher.show()
+            return
         }
+        // The ball stays out of the picture, which takes a frame to happen
+        binding.browserBallLayer.visibility = View.INVISIBLE
+        val tab = current
+        binding.browserPages.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            TabSwitcher.picture(this, binding.browserPages) { picture ->
+                binding.browserBallLayer.visibility = View.VISIBLE
+                if (picture != null) tab.preview = picture
+                if (!isDestroyed) switcher.show()
+            }
+        }, PICTURE_DELAY_MS)
     }
 
     private fun openNewTab(incognito: Boolean = false) {
         select(newTab(incognito = incognito))
-        binding.browserEtAddress.hint = if (incognito) "Incognito: search or enter address" else "Search or enter address"
-        binding.browserEtAddress.requestFocus()
-        getSystemService(InputMethodManager::class.java).showSoftInput(binding.browserEtAddress, 0)
+        addressBar.startEditing()
     }
 
-    private fun showLinkMenu(web: DeckWebView): Boolean {
-        val hit = web.hitTestResult
-        when (hit.type) {
-            WebView.HitTestResult.SRC_ANCHOR_TYPE -> hit.extra?.let { showLinkOptions(web, it, null) }
-            WebView.HitTestResult.IMAGE_TYPE -> hit.extra?.let { showLinkOptions(web, null, it) }
-            // The hit only names the image here, so the link has to be asked for
-            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
-                val image = hit.extra
-                web.requestFocusNodeHref(
-                    Handler(Looper.getMainLooper()) { message ->
-                        showLinkOptions(web, message.data.getString("url"), image)
-                        true
-                    }.obtainMessage()
-                )
-            }
-            else -> return false
+    /** Closes a tab from its card, with a way back for one that isn't incognito. */
+    private fun closeFromSwitcher(tab: BrowserTab) {
+        val index = tabs.indexOf(tab)
+        if (index < 0) return
+        val wasCurrent = tab === current
+        val kept = if (tab.incognito || tab.url == null) null else BrowserTab(tab.url, tab.title).also { copy ->
+            copy.desktop = tab.desktop
+            copy.icon = tab.icon
+            copy.preview = tab.preview
+            copy.opener = tab.opener
+            copy.savedState = tab.savedState ?: tab.web?.let { web -> Bundle().also { web.saveState(it) } }
         }
-        return true
+        val wasLast = tabs.size == 1
+        closeTab(tab)
+        switcher.refresh()
+        if (wasLast) switcher.hide()
+        if (kept == null) return
+        Snackbar.make(binding.browserRoot, "Closed ${PageText.title(kept.url.orEmpty(), kept.title).take(MAX_CLOSED_NAME)}", Snackbar.LENGTH_LONG)
+            .setAction("Undo") {
+                val placeholder = tabs.singleOrNull()?.takeIf { wasLast && it.url == null }
+                tabs.add(index.coerceAtMost(tabs.size), kept)
+                if (kept.opener !in tabs) kept.opener = null
+                if (wasCurrent) select(kept)
+                placeholder?.let(::closeTab)
+                showTabCount()
+                saveTabs()
+                switcher.refresh()
+            }
+            .setActionTextColor(CosmicAccent.color)
+            .apply { if (switcher.isShowing) setAnchorView(binding.browserSwitcher.switcherBtnNew) }
+            .show()
     }
 
-    /** What a long press on a link, an image, or an image that's a link offers, as in Chrome. */
-    private fun showLinkOptions(web: DeckWebView, link: String?, image: String?) {
-        val page = link?.takeIf(::isWebPage)
-        val actions = mutableListOf<Pair<String, () -> Unit>>()
-        if (page != null) {
-            actions += "Open in new tab" to { openInBackgroundTab(page) }
-            actions += "Copy link" to {
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", page))
-            }
-            actions += "Download link" to { WebDownloads.start(this, page, cookies, page = web) }
-        }
-        if (image != null) {
-            actions += "Download image" to { WebDownloads.start(this, image, cookies, page = web) }
-        }
-        if (actions.isEmpty()) return
+    private fun confirmCloseAll(incognito: Boolean) {
+        val closing = tabs.filter { it.incognito == incognito }
+        val count = if (closing.size == 1) "1 tab" else "${closing.size} tabs"
         AlertDialog.Builder(this)
-            // A picture written into the page can be pages of text
-            .setTitle((page ?: image.orEmpty()).take(MAX_TITLE))
-            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+            .setTitle(if (incognito) "Close $count in incognito?" else "Close $count?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Close") { _, _ ->
+                // The one on screen last, or each of the others would open for a moment in its place
+                closing.sortedBy { it === current }.forEach(::closeTab)
+                switcher.refresh()
+                if (!incognito) switcher.hide()
+            }
             .showCosmic()
     }
+
+    private fun linkMenu(web: DeckWebView, tabCookies: CookieManager) = LinkMenu(
+        this, web, tabCookies,
+        onNewTab = { openInBackgroundTab(it) },
+        onIncognito = { openInIncognito(it, current) }
+    )
+
+    private fun openInIncognito(url: String, opener: BrowserTab?) = select(newTab(url, opener, incognito = true))
 
     private fun openInBackgroundTab(url: String) {
         val tab = newTab(url, current)
@@ -470,7 +581,10 @@ class QuickBrowserActivity : CosmicActivity() {
         tab.web?.onPause()
         showTabCount()
         saveTabs()
-        Toast.makeText(this, "Opened in a new tab", Toast.LENGTH_SHORT).show()
+        Snackbar.make(binding.browserRoot, "Opened in a new tab", Snackbar.LENGTH_LONG)
+            .setAction("Show") { if (tab in tabs) select(tab) }
+            .setActionTextColor(CosmicAccent.color)
+            .show()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -493,32 +607,51 @@ class QuickBrowserActivity : CosmicActivity() {
     }
 
     private fun setupControls() {
-        binding.browserBtnClose.setOnClickListener {
-            hideHistory()
-            showStart()
-        }
+        binding.browserBtnClose.setOnClickListener { showStart() }
         binding.browserBtnBack.setOnClickListener { goBack() }
         binding.browserBtnForward.setOnClickListener { goForward() }
         binding.browserBtnTabs.setOnClickListener { showTabs() }
-        binding.browserBtnReload.setOnClickListener { if (!atStart) current.web?.reload() }
-        binding.browserPull.page = { current.web?.takeIf { !atStart } }
+        // An error covers a page with nothing to pull down
+        binding.browserPull.page = { current.web?.takeIf { !atStart && current.load.error == null } }
         binding.browserBtnMenu.setOnClickListener { showMenu() }
 
-        binding.browserEtAddress.setOnEditorActionListener { field, action, _ ->
-            if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
-                val text = field.text.toString().trim()
-                if (text.isNotEmpty()) open(addressFor(text))
-                true
-            } else {
-                false
-            }
+        addressBar = AddressBar(
+            binding, lifecycleScope,
+            knownPages = {
+                val marked = BrowserPrefs.bookmarks(this).value.map { KnownPage(it.url, it.title, bookmarked = true) }
+                val visited = history.recent(HISTORY_LIMIT).first().map { KnownPage(it.url, it.title) }
+                // A page that's both is listed once, as the bookmark
+                val known = marked.mapTo(HashSet()) { PageText.plain(it.url) }
+                visited.filterNot { PageText.plain(it.url) in known } + marked
+            },
+            onOpen = ::open, onReload = ::reload, onStop = ::stop, onOfferSuggestions = ::offerSuggestions
+        )
+        startPage = StartPage(
+            this, binding.browserStart,
+            onOpen = ::open,
+            onNewTab = { url, incognito -> if (incognito) openInIncognito(url, null) else openInBackgroundTab(url) },
+            onSearch = { addressBar.startEditing() },
+            onAllHistory = ::showHistory
+        )
+        pageList = PageList(binding.browserList, lifecycleScope, onOpen = ::open)
+        switcher = TabSwitcher(
+            binding.browserSwitcher,
+            tabs = { tabs }, current = { current },
+            onSelect = { tab ->
+                if (tab !== current) select(tab)
+                switcher.hide()
+            },
+            onClose = ::closeFromSwitcher,
+            onNew = { incognito ->
+                switcher.hide()
+                openNewTab(incognito)
+            },
+            onCloseAll = ::confirmCloseAll
+        )
+        errorPanel = PageErrorPanel(binding.browserError, onRetry = ::reload, onBack = ::goBack)
+        hidingBar = HidingBar(binding.browserBar, binding.browserPull) {
+            !atStart && !addressBar.isEditing && !findInPage.isShowing && !assistiveBall.isOpen
         }
-
-        binding.browserRvHistory.layoutManager = LinearLayoutManager(this)
-        binding.browserRvHistory.adapter = historyAdapter
-        binding.browserRvAllHistory.layoutManager = LinearLayoutManager(this)
-        binding.browserRvAllHistory.adapter = allHistoryAdapter
-        binding.browserBtnClearHistory.setOnClickListener { confirmClearHistory() }
     }
 
     private fun setupBall() {
@@ -549,7 +682,7 @@ class QuickBrowserActivity : CosmicActivity() {
         }
         binding.browserBallReload.setOnClickListener {
             assistiveBall.close()
-            if (!atStart) current.web?.reload()
+            reload()
         }
         binding.browserBallShield.setOnClickListener {
             assistiveBall.close()
@@ -566,9 +699,7 @@ class QuickBrowserActivity : CosmicActivity() {
         }
         binding.browserBallTextSize.setOnClickListener {
             assistiveBall.close()
-            val web = webFor(current)
-            current.pageZoom?.let { PageTools.showSizeDialog(this, BROWSER_ID, web.settings, it) }
-            current.appliedPageZoom = -1
+            showSizes()
         }
         binding.browserBallDesktop.setOnClickListener {
             assistiveBall.close()
@@ -584,10 +715,15 @@ class QuickBrowserActivity : CosmicActivity() {
             if (url.isNullOrEmpty()) {
                 Toast.makeText(this, "No page open", Toast.LENGTH_SHORT).show()
             } else {
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", url))
-                Toast.makeText(this, "Link copied", Toast.LENGTH_SHORT).show()
+                LinkMenu.copy(this, "Link", url)
             }
         }
+    }
+
+    private fun showSizes() {
+        val web = webFor(current)
+        current.pageZoom?.let { PageTools.showSizeDialog(this, BROWSER_ID, web.settings, it) }
+        current.appliedPageZoom = -1
     }
 
     /** For the tab on screen, the way browsers usually do it. */
@@ -596,7 +732,7 @@ class QuickBrowserActivity : CosmicActivity() {
         tab.desktop = !tab.desktop
         val web = webFor(tab)
         web.desktopMode = tab.desktop
-        if (!atStart) web.reload()
+        reload()
         saveTabs()
         Toast.makeText(this, if (tab.desktop) "Desktop site on" else "Desktop site off", Toast.LENGTH_SHORT).show()
     }
@@ -609,48 +745,104 @@ class QuickBrowserActivity : CosmicActivity() {
             if (signature == appliedScripts) return@launch
             appliedScripts = signature
             tabs.forEach { tab -> tab.web?.let { web -> tab.scriptEngine?.register(web, enabled) } }
-            if (!atStart) current.web?.reload()
+            reload()
         }
     }
 
     private fun openAppSwitcher() {
         if (assistiveBall.isOpen) assistiveBall.close()
         lifecycleScope.launch {
-            val apps = WebAppRepository(AppDatabase.getInstance(this@QuickBrowserActivity).webAppDao()).allWebApps.first()
+            val repository = WebAppRepository(AppDatabase.getInstance(this@QuickBrowserActivity).webAppDao())
+            val apps = repository.allWebApps.first()
             if (apps.isEmpty()) {
                 Toast.makeText(this@QuickBrowserActivity, "No apps on shelf", Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            AppSwitcherBottomSheetDialog(apps = apps, onAppSelected = { AppTasks.open(this@QuickBrowserActivity, it) })
-                .show(supportFragmentManager, "app_switcher")
+            val open = { app: WebAppEntity -> AppTasks.open(this@QuickBrowserActivity, app) }
+            AppSwitcherBottomSheetDialog(
+                apps = apps,
+                blockedCounts = adBlockEngine.blockedCountsByApp(),
+                onAppSelected = open,
+                onAppOptions = { app -> showAppOptions(app, repository, onLaunch = open) }
+            ).show(supportFragmentManager, "app_switcher")
         }
     }
 
     private fun showHistory() {
-        hideKeyboard()
-        binding.browserHistoryPage.visibility = View.VISIBLE
-        allHistoryWatch?.cancel()
-        allHistoryWatch = lifecycleScope.launch {
-            history.recent(HISTORY_LIMIT).collectLatest { visits ->
-                allHistoryAdapter.submitList(visits)
-                binding.browserTvHistoryEmpty.visibility = if (visits.isEmpty()) View.VISIBLE else View.GONE
-                binding.browserBtnClearHistory.visibility = if (visits.isEmpty()) View.GONE else View.VISIBLE
+        addressBar.stopEditing()
+        pageList.show(PageList.Contents(
+            title = "History",
+            empty = "Pages you visit will show up here.",
+            pages = history.recent(HISTORY_LIMIT).map { visits ->
+                val now = System.currentTimeMillis()
+                visits.map { PageList.Page(it.url, it.title, PageText.day(it.visitedAt, now)) }
+            },
+            clearLabel = "Clear history",
+            onClear = ::confirmClearHistory,
+            rowIcon = R.drawable.ic_close,
+            rowLabel = "Remove from history",
+            onRow = { page -> lifecycleScope.launch { history.delete(page.url) } }
+        ))
+    }
+
+    private fun showBookmarks() {
+        addressBar.stopEditing()
+        pageList.show(PageList.Contents(
+            title = "Bookmarks",
+            empty = "Tap the star in the menu to keep a page here.",
+            pages = BrowserPrefs.bookmarks(this).map { marks -> marks.map { PageList.Page(it.url, it.title) } },
+            clearLabel = null,
+            onClear = {},
+            rowIcon = R.drawable.ic_more_vert,
+            rowLabel = "Bookmark options",
+            onRow = ::showBookmarkOptions
+        ))
+    }
+
+    private fun showBookmarkOptions(page: PageList.Page) {
+        BrowserSheet(this).header(PageText.title(page.url, page.title), PageText.plain(page.url), page.url).divider()
+            .row(R.drawable.ic_add, "Open in new tab") { openInBackgroundTab(page.url) }
+            .row(R.drawable.ic_incognito, "Open in incognito tab") {
+                pageList.hide()
+                openInIncognito(page.url, null)
             }
+            .row(R.drawable.ic_share, "Share") { LinkMenu.share(this, page.url, page.title) }
+            .row(R.drawable.ic_tune, "Rename") { renameBookmark(page) }
+            .row(R.drawable.ic_delete, "Delete bookmark") { BrowserPrefs.removeBookmark(this, page.url) }
+            .show()
+    }
+
+    private fun renameBookmark(page: PageList.Page) {
+        val field = EditText(this).apply {
+            setText(PageText.title(page.url, page.title))
+            setSingleLine()
+            selectAll()
         }
+        AlertDialog.Builder(this)
+            .setTitle("Rename bookmark")
+            .setView(dialogField(field))
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ -> BrowserPrefs.renameBookmark(this, page.url, field.text.toString().trim()) }
+            .showCosmic()
     }
 
-    private fun hideHistory() {
-        allHistoryWatch?.cancel()
-        allHistoryWatch = null
-        binding.browserHistoryPage.visibility = View.GONE
+    private fun toggleBookmark(url: String, title: String) {
+        val marked = BrowserPrefs.isBookmarked(this, url)
+        if (marked) BrowserPrefs.removeBookmark(this, url) else BrowserPrefs.addBookmark(this, url, title)
+        Toast.makeText(this, if (marked) "Bookmark removed" else "Bookmark added", Toast.LENGTH_SHORT).show()
     }
 
+    /** The start page's lists, kept up to date as pages are visited. */
     private fun observeHistory() {
         lifecycleScope.launch {
-            history.recent(HISTORY_SHOWN).collectLatest { visits ->
-                historyAdapter.submitList(visits)
-                binding.browserTvEmpty.visibility = if (visits.isEmpty()) View.VISIBLE else View.GONE
-            }
+            history.recent(HISTORY_LIMIT)
+                .map { visits ->
+                    val sites = PageText.topSites(visits, System.currentTimeMillis(), BrowserPrefs.hiddenSites(this@QuickBrowserActivity), SHORTCUTS)
+                    sites to visits.take(HISTORY_SHOWN)
+                }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .collectLatest { (sites, recent) -> startPage.update(sites, recent) }
         }
     }
 
@@ -658,13 +850,19 @@ class QuickBrowserActivity : CosmicActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    switcher.isShowing -> switcher.hide()
+                    pageList.isShowing -> pageList.hide()
+                    addressBar.isEditing -> addressBar.stopEditing()
                     findInPage.isShowing -> findInPage.hide()
                     assistiveBall.isOpen -> assistiveBall.close()
-                    binding.browserHistoryPage.visibility == View.VISIBLE -> hideHistory()
                     fullscreenVideo.isShowing -> fullscreenVideo.exit()
                     canGoBackToPage() -> goBack()
                     // A tab opened from another page goes back to it, the way a popup closing does
                     current.opener != null -> closeTab(current)
+                    current.fromOutside && !atStart -> {
+                        closeTab(current)
+                        moveTaskToBack(true)
+                    }
                     atStart && tabs.size > 1 -> closeTab(current)
                     atStart -> {
                         AppTasks.goToShelf(this@QuickBrowserActivity)
@@ -678,13 +876,24 @@ class QuickBrowserActivity : CosmicActivity() {
 
     /** One page back, the start page behind the first one. */
     private fun goBack() {
-        hideHistory()
+        val error = current.load.error
         when {
+            // The page that failed may never have taken the place of the one before, which is still there
+            error != null && !atStart && isWebPage(current.web?.url) &&
+                !PageText.samePage(current.web?.url.orEmpty(), error.url) -> {
+                current.load.reset()
+                current.load.started(current.web?.url.orEmpty())
+                current.load.finished()
+                current.url = current.web?.url
+                showPage()
+                showAddress()
+                showArrows()
+                saveTabs()
+            }
             canGoBackToPage() -> {
-                if (atStart) {
-                    current.url = ""
-                    showPage()
-                }
+                if (atStart) current.url = ""
+                current.load.setOff(neighbour(-1))
+                showPage()
                 current.web?.goBack()
             }
             !atStart -> showStart()
@@ -692,44 +901,42 @@ class QuickBrowserActivity : CosmicActivity() {
     }
 
     private fun goForward() {
-        hideHistory()
         if (!canGoForwardToPage()) return
-        if (atStart) {
-            current.url = ""
-            showPage()
-        }
+        if (atStart) current.url = ""
+        current.load.setOff(neighbour(1))
+        showPage()
         current.web?.goForward()
     }
 
-    private fun canGoForwardToPage(): Boolean {
-        val list = current.web?.copyBackForwardList() ?: return false
-        val next = list.currentIndex + 1
-        return next < list.size && isWebPage(list.getItemAtIndex(next).url)
+    /** The page [step] away in this tab's own history, or null when there isn't one to show. */
+    private fun neighbour(step: Int): String? {
+        val list = current.web?.copyBackForwardList() ?: return null
+        val index = list.currentIndex + step
+        return if (index in 0 until list.size) list.getItemAtIndex(index).url?.takeIf { isWebPage(it) } else null
     }
 
-    /** Dims an arrow with nowhere to go. */
+    private fun canGoForwardToPage() = neighbour(1) != null
+
+    /** Dims back when there's nowhere to go, and leaves forward out altogether. */
     private fun showArrows() {
         val back = !atStart || canGoBackToPage()
         val forward = canGoForwardToPage()
         binding.browserBtnBack.isEnabled = back
         binding.browserBtnBack.alpha = if (back) 1f else DIMMED
-        binding.browserBtnForward.isEnabled = forward
-        binding.browserBtnForward.alpha = if (forward) 1f else DIMMED
+        addressBar.canGoForward = forward
     }
 
     /** The start page sits on about:blank, which isn't a page to step back onto. */
-    private fun canGoBackToPage(): Boolean {
-        val list = current.web?.copyBackForwardList() ?: return false
-        val previous = list.currentIndex - 1
-        return previous >= 0 && isWebPage(list.getItemAtIndex(previous).url)
-    }
+    private fun canGoBackToPage() = neighbour(-1) != null
 
     private fun open(url: String) {
-        hideKeyboard()
-        hideHistory()
+        pageList.hide()
         current.url = url
-        showPage()
+        current.load.setOff(url)
         val web = webFor(current)
+        showPage()
+        showAddress()
+        showArrows()
         // Clearing focus alone would hand it to the next button, which a hardware Enter key then presses
         web.requestFocus()
         // Wait for initial userscript registration if this tab is still setting up
@@ -737,58 +944,111 @@ class QuickBrowserActivity : CosmicActivity() {
         saveTabs()
     }
 
-    private fun showPage() {
-        binding.browserStart.visibility = View.GONE
-        current.web?.visibility = View.VISIBLE
-    }
-
     private fun showStart() {
         current.url = null
         current.title = ""
         current.opener = null
+        current.icon = null
+        current.load.reset()
         current.web?.let {
             it.stopLoading()
             it.loadUrl(BLANK_PAGE)
-            it.visibility = View.INVISIBLE
         }
-        binding.browserStart.visibility = View.VISIBLE
-        binding.browserEtAddress.setText("")
+        if (findInPage.isShowing) findInPage.hide()
+        hidingBar.show()
+        showPage()
+        showAddress()
         binding.browserProgress.visibility = View.INVISIBLE
         showArrows()
         saveTabs()
     }
 
-    private fun showAddress(url: String) {
-        if (!binding.browserEtAddress.hasFocus() && isWebPage(url)) binding.browserEtAddress.setText(url)
-    }
-
-    private fun hideKeyboard() {
-        getSystemService(InputMethodManager::class.java)
-            .hideSoftInputFromWindow(binding.browserEtAddress.windowToken, 0)
+    private fun showAddress() {
+        // The page's own address where it has one: a sign-in's isn't stored, but should still be seen
+        val url = if (atStart) null else current.load.error?.url ?: current.web?.url?.takeIf(::isWebPage) ?: current.url
+        addressBar.show(url?.takeIf { it.isNotEmpty() }, current.load.loading, failed = current.load.error != null)
     }
 
     private fun showMenu() {
+        addressBar.stopEditing()
         val web = webFor(current)
-        val actions = mutableListOf<Pair<String, () -> Unit>>(
-            "New tab" to { openNewTab() },
-            "New incognito tab" to { openNewTab(incognito = true) },
-            "History" to { showHistory() },
-            "Downloads" to { DownloadFiles.showPage(this) }
-        )
-        if (!atStart) actions += "Find in page" to { findInPage.show() }
-        if (!atStart) actions += "Add to homepage" to {
-            // A long page title makes a poor app name; left blank, the sheet names it after the site
-            web.url?.let { showAddWebApp(web.title?.takeIf { it.length <= MAX_APP_NAME }.orEmpty(), it) }
+        val url = web.url?.takeIf { !atStart && isWebPage(it) }
+        val title = web.title.orEmpty()
+        val sheet = BrowserSheet(this)
+        val marked = url != null && BrowserPrefs.isBookmarked(this, url)
+        sheet.buttons(listOf(
+            BrowserSheet.Button(R.drawable.ic_arrow_back, "Back", !atStart || canGoBackToPage()) { goBack() },
+            BrowserSheet.Button(R.drawable.ic_arrow_forward, "Forward", canGoForwardToPage()) { goForward() },
+            BrowserSheet.Button(if (marked) R.drawable.ic_star_filled else R.drawable.ic_star, "Bookmark", url != null, marked) {
+                url?.let { toggleBookmark(it, title) }
+            },
+            BrowserSheet.Button(R.drawable.ic_share, "Share", url != null) { url?.let { LinkMenu.share(this, it, title) } },
+            if (current.load.loading) {
+                BrowserSheet.Button(R.drawable.ic_close, "Stop") { stop() }
+            } else {
+                BrowserSheet.Button(R.drawable.ic_refresh, "Reload", !atStart) { reload() }
+            }
+        )).divider()
+        sheet.row(R.drawable.ic_add, "New tab") { openNewTab() }
+        sheet.row(R.drawable.ic_incognito, "New incognito tab") { openNewTab(incognito = true) }
+        sheet.divider()
+        sheet.row(R.drawable.ic_star, "Bookmarks") { showBookmarks() }
+        sheet.row(R.drawable.ic_history, "History") { showHistory() }
+        sheet.row(R.drawable.ic_download, "Downloads") { DownloadFiles.showPage(this) }
+        sheet.divider()
+        if (!atStart) sheet.row(R.drawable.ic_search, "Find in page") {
+            hidingBar.show()
+            findInPage.show()
         }
-        if (!atStart) {
+        sheet.row(R.drawable.ic_desktop, "Desktop site", on = current.desktop) { toggleDesktopSite() }
+        sheet.row(R.drawable.ic_text_size, "Page and font size") { showSizes() }
+        if (url != null) {
+            // A long page title makes a poor app name; left blank, the sheet names it after the site
+            sheet.row(R.drawable.ic_home, "Add to homepage") { showAddWebApp(title.takeIf { it.length <= MAX_APP_NAME }.orEmpty(), url) }
             val browser = CustomTabLauncher.preferredBrowser(this)
-            actions += "Open in ${browser.label}" to {
-                web.url?.let { CustomTabLauncher.open(this, it, browser) }
+            sheet.row(R.drawable.ic_open_external, "Open in ${browser.label}") { CustomTabLauncher.open(this, url, browser) }
+        }
+        sheet.divider()
+        sheet.row(R.drawable.ic_globe, "Search engine", BrowserPrefs.searchEngine(this).label) { chooseSearchEngine() }
+        val engine = BrowserPrefs.searchEngine(this)
+        if (engine.canSuggest) {
+            val on = BrowserPrefs.liveSuggestions(this) == true
+            sheet.row(R.drawable.ic_tune, "Suggest searches as you type", on = on) {
+                if (on) BrowserPrefs.setLiveSuggestions(this, false) else offerSuggestions()
             }
         }
-        actions += "Clear logins and site data" to { confirmClearLogins() }
+        if (!DefaultBrowser.isThisApp(this)) sheet.row(R.drawable.ic_open_external, "Open links from other apps here") {
+            runCatching { defaultBrowser.launch(DefaultBrowser.request(this)) }
+        }
+        sheet.row(R.drawable.ic_delete, "Clear logins and site data") { confirmClearLogins() }
+        sheet.show()
+    }
+
+    private fun offerSuggestions(then: () -> Unit = {}) {
+        val engine = BrowserPrefs.searchEngine(this).label
         AlertDialog.Builder(this)
-            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+            .setTitle("Suggest searches as you type?")
+            .setMessage("What you type in the address box is sent to $engine as you type it. Addresses aren't sent, and nothing is sent from incognito tabs. You can change this in the browser's menu.")
+            .setNegativeButton("No thanks") { _, _ ->
+                BrowserPrefs.setLiveSuggestions(this, false)
+                then()
+            }
+            .setPositiveButton("Turn on") { _, _ ->
+                BrowserPrefs.setLiveSuggestions(this, true)
+                then()
+            }
+            .showCosmic()
+    }
+
+    private fun chooseSearchEngine() {
+        val engines = SearchEngine.entries
+        AlertDialog.Builder(this)
+            .setTitle("Search engine")
+            .setSingleChoiceItems(engines.map { it.label }.toTypedArray(), engines.indexOf(BrowserPrefs.searchEngine(this))) { dialog, which ->
+                BrowserPrefs.setSearchEngine(this, engines[which])
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
             .showCosmic()
     }
 
@@ -800,7 +1060,8 @@ class QuickBrowserActivity : CosmicActivity() {
             .setPositiveButton("Clear") { _, _ ->
                 lifecycleScope.launch {
                     history.clear()
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    SiteIcons.clear(this@QuickBrowserActivity)
+                    withContext(Dispatchers.IO) {
                         AppDatabase.getInstance(this@QuickBrowserActivity).runMaintenance(forceVacuum = true)
                     }
                 }
@@ -886,10 +1147,12 @@ class QuickBrowserActivity : CosmicActivity() {
             .show()
     }
 
-    private inner class PageChromeClient : WebChromeClient() {
+    /** [owner] is the page it's for, which WebView leaves out when a site asks for permission. */
+    private inner class PageChromeClient(private val owner: WebView) : WebChromeClient() {
         override fun onProgressChanged(view: WebView, newProgress: Int) {
             if (view !== current.web) return
-            binding.browserProgress.progress = newProgress
+            // Sliding on, but never sliding back for the next page
+            binding.browserProgress.setProgress(newProgress, newProgress > binding.browserProgress.progress)
             binding.browserProgress.visibility = if (newProgress < 100 && !atStart) View.VISIBLE else View.INVISIBLE
             binding.browserPull.onProgress(newProgress)
         }
@@ -898,10 +1161,21 @@ class QuickBrowserActivity : CosmicActivity() {
             val url = view.url ?: return
             if (title.isNullOrEmpty() || !isWebPage(url)) return
             val tab = tabFor(view)
+            // WebView's own error page has a title too
+            if (tab?.load?.failed == true) return
             tab?.title = title
             if (tab?.incognito != true) {
                 lifecycleScope.launch { history.updateTitle(url, title) }
             }
+        }
+
+        override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+            val tab = tabFor(view) ?: return
+            val url = view.url?.takeIf(::isWebPage) ?: return
+            if (icon == null || tab.load.failed) return
+            // An incognito tab's icon goes when it does
+            if ((tab.icon?.width ?: 0) <= icon.width) tab.icon = SiteIcons.scaled(icon)
+            if (!tab.incognito) SiteIcons.keep(this@QuickBrowserActivity, PageText.site(url), icon)
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
@@ -913,6 +1187,14 @@ class QuickBrowserActivity : CosmicActivity() {
         override fun onCloseWindow(view: WebView) {
             tabFor(view)?.let(::closeTab)
         }
+
+        override fun onPermissionRequest(request: PermissionRequest) =
+            permissions.media(request, onScreen = tabFor(owner) === current && !atStart)
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) = permissions.withdrawn(request)
+
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) =
+            permissions.location(origin, callback, onScreen = tabFor(owner) === current && !atStart)
 
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean =
             files.choose(callback, params)
@@ -942,14 +1224,14 @@ class QuickBrowserActivity : CosmicActivity() {
         if (on == adblock) return
         adblock = on
         tabs.forEach { it.web?.shield?.enabled = on }
-        if (!atStart) current.web?.reload()
+        reload()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         // Only the tab on screen: Android limits this bundle, and several pages' state could break it
         if (!rendererGone && !atStart) {
-            current.web?.let { web -> outState.putBundle(KEY_PAGE, Bundle().also { web.saveState(it) }) }
+            current.web?.let { web -> outState.putBundle(KEY_PAGE, Bundle().also { PageState.save(web, it) }) }
         }
     }
 
@@ -957,11 +1239,17 @@ class QuickBrowserActivity : CosmicActivity() {
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.isCtrlPressed) {
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_R -> { if (!atStart) current.web?.reload(); return true }
-                    KeyEvent.KEYCODE_F -> { if (!atStart) findInPage.show(); return true }
+                    KeyEvent.KEYCODE_R -> { reload(); return true }
+                    KeyEvent.KEYCODE_F -> {
+                        if (!atStart) {
+                            hidingBar.show()
+                            findInPage.show()
+                        }
+                        return true
+                    }
                     KeyEvent.KEYCODE_L -> {
-                        binding.browserEtAddress.requestFocus()
-                        binding.browserEtAddress.selectAll()
+                        hidingBar.show()
+                        addressBar.startEditing()
                         return true
                     }
                     KeyEvent.KEYCODE_T -> { openNewTab(); return true }
@@ -972,7 +1260,7 @@ class QuickBrowserActivity : CosmicActivity() {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { goForward(); return true }
                 }
             } else if (event.keyCode == KeyEvent.KEYCODE_F5) {
-                if (!atStart) current.web?.reload()
+                reload()
                 return true
             }
         }
@@ -1008,10 +1296,13 @@ class QuickBrowserActivity : CosmicActivity() {
         const val BROWSER_ID = "browser"
         const val EXTRA_OPEN_URL = "extra_open_url"
         private const val BLANK_PAGE = "about:blank"
-        private const val HISTORY_SHOWN = 100
+        private const val ABORTED = "ERR_ABORTED"
+        private const val HISTORY_SHOWN = 8
+        private const val SHORTCUTS = 8
         private const val HISTORY_LIMIT = 2000
         private const val MAX_APP_NAME = 24
-        private const val MAX_TITLE = 200
+        private const val MAX_CLOSED_NAME = 30
+        private const val PICTURE_DELAY_MS = 32L
         private const val DIMMED = 0.35f
         private const val KEY_PAGE = "page"
     }

@@ -76,7 +76,7 @@ class PageFiles private constructor(
     private val downloads = AppDatabase.getInstance(appContext).downloadDao()
     private val asked = ConcurrentHashMap<String, Asked>()
     private val saving = ConcurrentHashMap<String, Saving>()
-    private val releaseScreenOnStall = Runnable { webView.keepScreenOn = false }
+    private val releaseScreenOnStall = Runnable { webView.savingFile = false }
 
     fun save(context: Context, url: String, contentDisposition: String?, mimeType: String?) {
         if (!WebDownloads.canWrite(context)) return
@@ -309,7 +309,7 @@ class PageFiles private constructor(
     private fun keepScreenOn() {
         main.removeCallbacks(releaseScreenOnStall)
         val active = saving.isNotEmpty()
-        webView.keepScreenOn = active
+        webView.savingFile = active
         if (active) main.postDelayed(releaseScreenOnStall, STALL_TIMEOUT_MS)
     }
 

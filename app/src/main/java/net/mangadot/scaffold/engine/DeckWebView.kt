@@ -29,6 +29,7 @@ class DeckWebView @JvmOverloads constructor(
 ) : WebView(context, attrs, defStyleAttr) {
 
     var media: BackgroundMedia? = null
+    var youTubeBackground: YouTubeBackground? = null
     var shield: PageShield? = null
     /** The app this page belongs to, whose login its downloads use again when tried once more. */
     var appId: String? = null
@@ -103,6 +104,7 @@ class DeckWebView @JvmOverloads constructor(
      */
     fun pageStarted(url: String) {
         files?.pageStarted()
+        media?.pageStarted()
         pagesStarted.incrementAndGet()
         if (beforeNavigation(url)) {
             stopLoading()
@@ -153,6 +155,38 @@ class DeckWebView @JvmOverloads constructor(
         if (clampedY && scrollY <= 0) pulledPastTop = true
     }
 
+    // The engine asks for the screen to stay on for silent previews too, and for any page that wants it
+    private var engineAsksForScreen = false
+
+    /** While a file is being saved, the screen stays on so the phone doesn't cut it off. */
+    var savingFile = false
+        set(value) {
+            field = value
+            updateScreenHold()
+        }
+
+    override fun setKeepScreenOn(keepScreenOn: Boolean) {
+        engineAsksForScreen = keepScreenOn
+        updateScreenHold()
+    }
+
+    // Some versions of the engine ask through an empty view they add for it, set up just after it's added
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        post { updateScreenHold() }
+    }
+
+    /** Leaves the screen to the phone's own timeout unless a video is being watched, as other apps do. */
+    fun updateScreenHold() {
+        // Without page messages there's no telling what's watched, so the engine has its way
+        val watched = !pauseApplied && media?.isWatched ?: true
+        super.setKeepScreenOn(WebLifecycle.shouldHoldScreen(engineAsksForScreen, watched, savingFile))
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child.keepScreenOn) child.visibility = if (watched) View.VISIBLE else View.INVISIBLE
+        }
+    }
+
     private var windowVisibility = View.GONE
     private var appliedWindowVisibility = -1
     private var pausedByActivity = false
@@ -165,13 +199,18 @@ class DeckWebView @JvmOverloads constructor(
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         if (keepRunningHidden && changedView === this && visibility != View.VISIBLE) return
         super.onVisibilityChanged(changedView, visibility)
-        if (changedView === this) media?.let(MediaPlaybackService::onWindowChanged)
+        if (changedView === this) tellWindowChanged()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         windowVisibility = visibility
         applyVisibility()
+        tellWindowChanged()
+    }
+
+    private fun tellWindowChanged() {
         media?.let(MediaPlaybackService::onWindowChanged)
+        youTubeBackground?.onWindowChanged()
     }
 
     override fun onPause() {
@@ -195,6 +234,7 @@ class DeckWebView @JvmOverloads constructor(
         if (pause != pauseApplied) {
             pauseApplied = pause
             if (pause) super.onPause() else super.onResume()
+            updateScreenHold()
         }
     }
 
@@ -532,6 +572,7 @@ class DeckWebView @JvmOverloads constructor(
         // A file the page was still writing can't be finished now
         files?.pageStarted()
         media?.let(MediaPlaybackService::onEnded)
+        youTubeBackground?.forget()
         media = null
         stopLoading()
         clearHistory()

@@ -1,6 +1,5 @@
 package net.mangadot.scaffold.ui.settings
 
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -13,8 +12,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import net.mangadot.scaffold.R
 import net.mangadot.scaffold.data.db.AppDatabase
 import net.mangadot.scaffold.data.db.entity.WebAppEntity
@@ -30,6 +34,9 @@ import net.mangadot.scaffold.engine.AppLock
 import net.mangadot.scaffold.engine.AppProfiles
 import net.mangadot.scaffold.engine.AppStyling
 import net.mangadot.scaffold.engine.CustomTabLauncher
+import net.mangadot.scaffold.engine.SponsorBlock
+import net.mangadot.scaffold.engine.YouTubeLook
+import net.mangadot.scaffold.engine.YouTubeModes
 import net.mangadot.scaffold.ui.container.AppTasks
 import net.mangadot.scaffold.ui.theme.CosmicActivity
 import net.mangadot.scaffold.ui.theme.CosmicThemeStore
@@ -39,7 +46,7 @@ import net.mangadot.scaffold.ui.theme.showCosmic
 
 /**
  * One app's settings, or the global defaults when no app id is passed.
- * Changes apply on Save and take effect the next time the app opens.
+ * Each change is saved as it is made. An app that is open takes it over when it is next shown.
  */
 class WebAppSettingsActivity : CosmicActivity() {
 
@@ -49,28 +56,35 @@ class WebAppSettingsActivity : CosmicActivity() {
     private val toggles = mutableMapOf<String, MaterialSwitch>()
     private val toggleRows = mutableListOf<View>()
     private var ownLogin: MaterialSwitch? = null
-    private var useCustomTab: MaterialSwitch? = null
-    private var requireUnlock: MaterialSwitch? = null
-    private var wasLockedInitially = false
-    private var forceDark: MaterialSwitch? = null
+    private val youTubeModes = mutableMapOf<YouTubeModes.Mode, MaterialSwitch>()
+    private var pendingSkips: Set<SponsorBlock.Part>? = null
     private var pendingCustomCss: String? = null
     private var customCssSubtitle: TextView? = null
     private var pendingAllowedDomains: String? = null
-    private var pickedIcon: Bitmap? = null
-    private var resetIcon = false
+    private val saves = Mutex()
+
+    /** The switches are being set to what's stored, which is nothing to save. */
+    private var loading = true
+    /** A switch is being put back, or off because another took its place. */
+    private var settling = false
+    private var pickingIcon = false
+    /** The page the app has open can't take a change over, so it closes once this screen is left. */
+    private var closePageOnLeave = false
+    private var modeAtStart: YouTubeModes.Mode? = null
 
     private val pickIconLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri == null) return@registerForActivityResult
+        pickingIcon = false
+        val appId = intent.getStringExtra(EXTRA_APP_ID)
+        if (uri == null || appId == null) return@registerForActivityResult
         lifecycleScope.launch {
             val decoded = AppIcons.decode(this@WebAppSettingsActivity, uri)
             if (decoded == null) {
                 Toast.makeText(this@WebAppSettingsActivity, "Couldn't read that image", Toast.LENGTH_SHORT).show()
             } else {
-                pickedIcon = decoded
-                resetIcon = false
                 binding.appSettingsIvIcon.setImageBitmap(decoded)
                 binding.appSettingsIvIcon.visibility = View.VISIBLE
                 binding.appSettingsTvMonogram.visibility = View.GONE
+                saveApp { it.copy(iconUrl = AppIcons.save(this@WebAppSettingsActivity, appId, decoded, custom = true)) }
             }
         }
     }
@@ -105,8 +119,14 @@ class WebAppSettingsActivity : CosmicActivity() {
 
         buildToggles()
         binding.appSettingsBtnBack.setOnClickListener { finish() }
-        binding.appSettingsBtnSave.setOnClickListener { save() }
-        binding.appSettingsSwitchOverride.setOnCheckedChangeListener { _, _ -> updateEnabledState() }
+        binding.appSettingsSwitchOverride.setOnCheckedChangeListener { _, _ ->
+            updateEnabledState()
+            saveSettings()
+        }
+        listOf(binding.appSettingsEtUrl, binding.appSettingsEtLabel).forEach { field ->
+            field.setOnFocusChangeListener { _, focused -> if (!focused) saveTexts() }
+        }
+        closePageOnLeave = savedInstanceState?.getBoolean(KEY_CLOSE_PAGE) == true
 
         val appId = intent.getStringExtra(EXTRA_APP_ID)
         if (appId == null) {
@@ -117,6 +137,7 @@ class WebAppSettingsActivity : CosmicActivity() {
             binding.appSettingsRowIcon.visibility = View.GONE
             binding.appSettingsRowOverride.visibility = View.GONE
             show(GlobalWebSettingsStore.load(this))
+            loading = false
         } else {
             if (AppProfiles.supported) addOwnLoginToggle(appId)
             addCustomTabToggle(appId)
@@ -124,13 +145,17 @@ class WebAppSettingsActivity : CosmicActivity() {
             addAllowedDomainsRow(appId)
             if (AppStyling.forceDarkSupported) addForceDarkToggle(appId)
             addCustomCssRow(appId)
-            binding.appSettingsBtnChangeIcon.setOnClickListener { pickIconLauncher.launch("image/*") }
+            binding.appSettingsBtnChangeIcon.setOnClickListener {
+                pickingIcon = true
+                pickIconLauncher.launch("image/*")
+            }
             binding.appSettingsBtnResetIcon.setOnClickListener {
-                pickedIcon = null
-                resetIcon = true
                 binding.appSettingsIvIcon.visibility = View.GONE
                 binding.appSettingsTvMonogram.visibility = View.VISIBLE
-                Toast.makeText(this, "Icon will reset when saved", Toast.LENGTH_SHORT).show()
+                saveApp {
+                    AppIcons.delete(this@WebAppSettingsActivity, appId)
+                    it.copy(iconUrl = null)
+                }
             }
             lifecycleScope.launch {
                 val loaded = repository.getWebAppById(appId).firstOrNull()
@@ -139,15 +164,52 @@ class WebAppSettingsActivity : CosmicActivity() {
                     return@launch
                 }
                 app = loaded
+                modeAtStart = YouTubeModes.of(this@WebAppSettingsActivity, loaded)
+                addSkippedPartsRow(loaded)
+                addYouTubeLookRows(loaded)
+                addYouTubeToggles(loaded)
                 binding.appSettingsEtUrl.setText(loaded.url)
                 binding.appSettingsEtLabel.setText(loaded.name)
                 binding.appSettingsTvMonogram.text = loaded.name.take(2).uppercase().ifEmpty { "SC" }
                 AppIcons.bind(binding.appSettingsIvIcon, binding.appSettingsTvMonogram, loaded)
                 binding.appSettingsSwitchOverride.isChecked = loaded.overrideGlobal
                 show(if (loaded.overrideGlobal) loaded.ownSettings() else GlobalWebSettingsStore.load(this@WebAppSettingsActivity))
+                loading = false
             }
         }
         updateEnabledState()
+    }
+
+    override fun onPause() {
+        saveTexts()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val current = app ?: return
+        // Opened from inside the app, this screen would close along with its page
+        if (!pickingIcon && !isChangingConfigurations && mustClosePage()) {
+            closePageOnLeave = false
+            modeAtStart = YouTubeModes.of(this, current)
+            AppTasks.restart(this, current.id)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_CLOSE_PAGE, mustClosePage())
+    }
+
+    // YouTube Music and YouTube are different sites, so a page of one can't become the other
+    private fun mustClosePage() =
+        closePageOnLeave || app?.let { modeAtStart != null && YouTubeModes.of(this, it) != modeAtStart } == true
+
+    private fun newRow(group: LinearLayout): View {
+        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        // They all go by one id, so Android would bring every switch back as the last one was, and that would be saved
+        row.findViewById<View>(R.id.toggle_switch).isSaveEnabled = false
+        return row
     }
 
     private fun buildToggles() {
@@ -168,13 +230,13 @@ class WebAppSettingsActivity : CosmicActivity() {
     }
 
     private fun addToggle(group: LinearLayout, key: String, title: String, subtitle: String? = null) {
-        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        val row = newRow(group)
         row.findViewById<TextView>(R.id.toggle_tv_title).text = title
         row.findViewById<TextView>(R.id.toggle_tv_subtitle).apply {
             text = subtitle
             visibility = if (subtitle == null) View.GONE else View.VISIBLE
         }
-        toggles[key] = row.findViewById(R.id.toggle_switch)
+        toggles[key] = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply { setOnCheckedChangeListener { _, _ -> saveSettings() } }
         toggleRows += row
         group.addView(row)
     }
@@ -182,25 +244,58 @@ class WebAppSettingsActivity : CosmicActivity() {
     // Not one of the switches the global defaults cover: whose login an app uses is always its own choice
     private fun addOwnLoginToggle(appId: String) {
         val group = binding.appSettingsGroupCookies
-        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        val row = newRow(group)
         row.findViewById<TextView>(R.id.toggle_tv_title).text = "Separate login"
         row.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
             "Keep this app's own sign-ins instead of sharing them with the browser and other apps. For a second account."
         ownLogin = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
             isChecked = AppProfiles.keepsOwnLogin(this@WebAppSettingsActivity, appId)
+            setOnCheckedChangeListener { switch, own ->
+                when {
+                    settling -> {}
+                    own -> AppProfiles.setKeepsOwnLogin(this@WebAppSettingsActivity, appId, true)
+                    else -> confirmSharedLogin(appId, onCancel = { settle { switch.isChecked = true } })
+                }
+            }
         }
         group.addView(row, 0)
     }
 
+    /** The one switch that asks, since the sign-ins it erases can't be brought back. */
+    private fun confirmSharedLogin(appId: String, onCancel: () -> Unit) {
+        var confirmed = false
+        AlertDialog.Builder(this)
+            .setTitle("Erase this app's sign-ins?")
+            .setMessage("It goes back to the sign-ins shared with the browser and other apps. The ones it kept for itself are erased, and its page closes.")
+            .setPositiveButton("Erase") { _, _ ->
+                confirmed = true
+                AppTasks.restart(this, appId)
+                AppProfiles.delete(this, appId)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { if (!confirmed) onCancel() }
+            .showCosmic()
+    }
+
+    private fun settle(change: () -> Unit) {
+        settling = true
+        change()
+        settling = false
+    }
+
     private fun addCustomTabToggle(appId: String) {
         val group = binding.appSettingsGroupCookies
-        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        val row = newRow(group)
         val browser = CustomTabLauncher.preferredBrowser(this)
         row.findViewById<TextView>(R.id.toggle_tv_title).text = "Open in ${browser.label}"
         row.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
             "Uses Chrome, Brave, or Edge instead of WebView for sites that block WebView (like Cloudflare WAF)."
-        useCustomTab = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
+        row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
             isChecked = CustomTabLauncher.usesCustomTab(this@WebAppSettingsActivity, appId)
+            setOnCheckedChangeListener { _, checked ->
+                CustomTabLauncher.setUsesCustomTab(this@WebAppSettingsActivity, appId, checked)
+                if (checked) closePageOnLeave = true
+            }
         }
         val insertIndex = if (ownLogin != null) 1 else 0
         group.addView(row, insertIndex)
@@ -208,20 +303,26 @@ class WebAppSettingsActivity : CosmicActivity() {
 
     private fun addLockAppToggle(appId: String) {
         val group = binding.appSettingsGroupSecurity
-        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        val row = newRow(group)
         row.findViewById<TextView>(R.id.toggle_tv_title).text = "Require unlock"
         row.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
             "Ask for biometrics or device PIN when opening this app."
-        wasLockedInitially = AppLock.isAppLocked(this, appId)
-        var ignore = false
-        requireUnlock = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
-            isChecked = wasLockedInitially
+        row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
+            isChecked = AppLock.isAppLocked(this@WebAppSettingsActivity, appId)
             setOnCheckedChangeListener { _, checked ->
-                if (ignore) return@setOnCheckedChangeListener
-                if (checked && !AppLock.canAuthenticate(this@WebAppSettingsActivity)) {
-                    ignore = true
-                    isChecked = false
-                    ignore = false
+                if (settling) return@setOnCheckedChangeListener
+                if (!checked) {
+                    AppLock.authenticateOnce(
+                        activity = this@WebAppSettingsActivity,
+                        title = "Remove lock from ${app?.name ?: "this app"}",
+                        subtitle = "Verify your identity before disabling app lock",
+                        onSuccess = { AppLock.setAppLocked(this@WebAppSettingsActivity, appId, false) },
+                        onCancel = { settle { isChecked = true } }
+                    )
+                } else if (AppLock.canAuthenticate(this@WebAppSettingsActivity)) {
+                    AppLock.setAppLocked(this@WebAppSettingsActivity, appId, true)
+                } else {
+                    settle { isChecked = false }
                     Toast.makeText(
                         this@WebAppSettingsActivity,
                         "Set up a screen lock (PIN, pattern, or fingerprint) in Android Settings first.",
@@ -235,7 +336,7 @@ class WebAppSettingsActivity : CosmicActivity() {
 
     private fun addAllowedDomainsRow(appId: String) {
         val group = binding.appSettingsGroupSecurity
-        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        val row = newRow(group)
         row.findViewById<View>(R.id.toggle_switch).visibility = View.GONE
         row.findViewById<TextView>(R.id.toggle_tv_title).text = "Allowed extra domains"
         val current = AppDomains.rawText(this, appId)
@@ -264,11 +365,13 @@ class WebAppSettingsActivity : CosmicActivity() {
                 .setPositiveButton("Apply") { _, _ ->
                     val next = editor.text.toString()
                     pendingAllowedDomains = next
+                    AppDomains.save(this, appId, next)
                     val count = AppDomains.parseRules(next).size
                     subtitle.text = if (count == 0) "Stay in-app for extra SSO or companion hosts" else "$count extra host(s) stay inside this app"
                 }
                 .setNeutralButton("Clear") { _, _ ->
                     pendingAllowedDomains = ""
+                    AppDomains.save(this, appId, "")
                     subtitle.text = "Stay in-app for extra SSO or companion hosts"
                 }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -279,19 +382,116 @@ class WebAppSettingsActivity : CosmicActivity() {
 
     private fun addForceDarkToggle(appId: String) {
         val group = binding.appSettingsGroupDisplay
-        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        val row = newRow(group)
         row.findViewById<TextView>(R.id.toggle_tv_title).text = "Force dark mode"
         row.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
             "Darkens light-only websites automatically using Android WebView algorithmic darkening."
-        forceDark = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
+        row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
             isChecked = AppStyling.isForceDark(this@WebAppSettingsActivity, appId)
+            setOnCheckedChangeListener { _, checked -> AppStyling.setForceDark(this@WebAppSettingsActivity, appId, checked) }
         }
         group.addView(row)
     }
 
+    /** Only for a YouTube app, and only the ones found on the About screen. At most one is on. */
+    private fun addYouTubeToggles(app: WebAppEntity) {
+        val group = binding.appSettingsGroupDisplay
+        val current = YouTubeModes.of(this, app)
+        YouTubeModes.offered(this, app.url).forEachIndexed { index, mode ->
+            val row = newRow(group)
+            val music = mode == YouTubeModes.Mode.MUSIC
+            row.findViewById<TextView>(R.id.toggle_tv_title).text = if (music) "YouTube Music" else "Sound only"
+            row.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
+                if (music) "Opens YouTube Music instead, with covers in place of videos. Blocks ads too."
+                else "Shows a video's cover in place of the video. Blocks ads too."
+            youTubeModes[mode] = row.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
+                isChecked = mode == current
+                setOnCheckedChangeListener { _, checked ->
+                    if (settling) return@setOnCheckedChangeListener
+                    if (checked) settle { youTubeModes.forEach { (other, switch) -> if (other != mode) switch.isChecked = false } }
+                    YouTubeModes.set(this@WebAppSettingsActivity, app.id, if (checked) mode else YouTubeModes.Mode.OFF)
+                }
+            }
+            group.addView(row, index)
+        }
+    }
+
+    /** The app-like switch, with the size videos start at under it while it's on. */
+    private fun addYouTubeLookRows(app: WebAppEntity) {
+        if (!YouTubeModes.isYouTubeUrl(app.url)) return
+        val group = binding.appSettingsGroupDisplay
+        var look = YouTubeLook.of(this, app)
+
+        val sizeRow = newRow(group)
+        sizeRow.findViewById<View>(R.id.toggle_switch).visibility = View.GONE
+        sizeRow.findViewById<TextView>(R.id.toggle_tv_title).text = "Starting video quality"
+        val sizeText = sizeRow.findViewById<TextView>(R.id.toggle_tv_subtitle)
+        fun update(next: YouTubeLook.Look) {
+            look = next
+            YouTubeLook.set(this, app.id, next)
+            sizeRow.visibility = if (next.on) View.VISIBLE else View.GONE
+            sizeText.text = next.size.label
+        }
+        sizeRow.setOnClickListener {
+            val sizes = YouTubeLook.Size.entries
+            AlertDialog.Builder(this)
+                .setTitle("Starting video quality")
+                .setSingleChoiceItems(sizes.map { it.label }.toTypedArray(), look.size.ordinal) { dialog, which ->
+                    update(look.copy(size = sizes[which]))
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .showCosmic()
+        }
+
+        val switchRow = newRow(group)
+        switchRow.findViewById<TextView>(R.id.toggle_tv_title).text = "App-like YouTube"
+        switchRow.findViewById<TextView>(R.id.toggle_tv_subtitle).text =
+            "Videos slide up over the page and shrink to a small player while you browse. Also hides the Open App buttons and starts videos at the quality you choose."
+        switchRow.findViewById<MaterialSwitch>(R.id.toggle_switch).apply {
+            isChecked = look.on
+            setOnCheckedChangeListener { _, checked -> update(look.copy(on = checked)) }
+        }
+        update(look)
+        group.addView(switchRow, 0)
+        group.addView(sizeRow, 1)
+    }
+
+    private fun addSkippedPartsRow(app: WebAppEntity) {
+        if (!YouTubeModes.isYouTubeUrl(app.url)) return
+        val group = binding.appSettingsGroupDisplay
+        val row = newRow(group)
+        row.findViewById<View>(R.id.toggle_switch).visibility = View.GONE
+        row.findViewById<TextView>(R.id.toggle_tv_title).text = "Skip parts of videos"
+        val subtitle = row.findViewById<TextView>(R.id.toggle_tv_subtitle)
+        fun describe(parts: Set<SponsorBlock.Part>) {
+            subtitle.text = if (parts.isEmpty()) "Off. Can skip sponsors, intros and more, as marked by viewers on SponsorBlock."
+            else "Skips: " + parts.joinToString { it.label.replaceFirstChar(Char::lowercase) }
+        }
+        val saved = SponsorBlock.of(this, app)
+        pendingSkips = saved
+        describe(saved)
+        row.setOnClickListener {
+            val parts = SponsorBlock.Part.entries
+            val picked = BooleanArray(parts.size) { parts[it] in pendingSkips.orEmpty() }
+            AlertDialog.Builder(this)
+                .setTitle("Skip parts of videos")
+                .setMultiChoiceItems(parts.map { it.label }.toTypedArray(), picked) { _, which, checked -> picked[which] = checked }
+                .setPositiveButton("Apply") { _, _ ->
+                    val next = parts.filterIndexedTo(LinkedHashSet()) { index, _ -> picked[index] }
+                    pendingSkips = next
+                    SponsorBlock.set(this, app.id, next)
+                    describe(next)
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .showCosmic()
+        }
+        group.addView(row, 0)
+    }
+
     private fun addCustomCssRow(appId: String) {
         val group = binding.appSettingsGroupDisplay
-        val row = layoutInflater.inflate(R.layout.item_settings_toggle, group, false)
+        val row = newRow(group)
         row.findViewById<View>(R.id.toggle_switch).visibility = View.GONE
         row.findViewById<TextView>(R.id.toggle_tv_title).text = "Custom CSS"
         val currentCss = AppStyling.customCss(this, appId)
@@ -319,10 +519,12 @@ class WebAppSettingsActivity : CosmicActivity() {
                 .setPositiveButton("Apply") { _, _ ->
                     val next = editor.text.toString().trim()
                     pendingCustomCss = next
+                    AppStyling.setCustomCss(this, appId, next)
                     subtitle.text = if (next.isEmpty()) "None (tap to add CSS overrides)" else "${next.lines().size} line(s) configured"
                 }
                 .setNeutralButton("Clear") { _, _ ->
                     pendingCustomCss = ""
+                    AppStyling.setCustomCss(this, appId, "")
                     subtitle.text = "None (tap to add CSS overrides)"
                 }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -371,81 +573,58 @@ class WebAppSettingsActivity : CosmicActivity() {
         dataSaver = toggles.getValue(KEY_DATA_SAVER).isChecked
     )
 
-    private fun save() {
-        val existing = app
-        if (existing == null) {
-            GlobalWebSettingsStore.save(this, current())
-            Toast.makeText(this, "Saved for all apps", Toast.LENGTH_SHORT).show()
-            finish()
+    /** The switches the global defaults cover, for this app or, without one, for all of them. */
+    private fun saveSettings() {
+        if (loading) return
+        val settings = current()
+        if (intent.getStringExtra(EXTRA_APP_ID) == null) {
+            GlobalWebSettingsStore.save(this, settings)
             return
         }
-        val rawUrl = binding.appSettingsEtUrl.text.toString().trim()
-        val normalizedUrl = normalizeUrl(rawUrl)
-        if (normalizedUrl == null) {
-            Toast.makeText(this, "Please enter a valid http:// or https:// address", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val urlChanged = normalizedUrl != existing.url
-
-        val lockSwitch = requireUnlock
-        if (wasLockedInitially && lockSwitch != null && !lockSwitch.isChecked) {
-            AppLock.authenticateOnce(
-                activity = this,
-                title = "Remove lock from ${existing.name}",
-                subtitle = "Verify your identity before disabling app lock",
-                onSuccess = {
-                    wasLockedInitially = false
-                    finishSave(existing, normalizedUrl, urlChanged)
-                }
-            )
-            return
-        }
-        finishSave(existing, normalizedUrl, urlChanged)
+        val own = binding.appSettingsSwitchOverride.isChecked
+        saveApp { stored -> stored.copy(overrideGlobal = own).let { if (own) it.withSettings(settings) else it } }
     }
 
-    private fun finishSave(existing: WebAppEntity, normalizedUrl: String, urlChanged: Boolean) {
-        ownLogin?.let { switch ->
-            val wasOwn = AppProfiles.keepsOwnLogin(this, existing.id)
-            if (wasOwn && !switch.isChecked) {
-                AppTasks.restart(this, existing.id)
-                AppProfiles.delete(this, existing.id)
-            } else {
-                AppProfiles.setKeepsOwnLogin(this, existing.id, switch.isChecked)
-            }
-        }
-        requireUnlock?.let { AppLock.setAppLocked(this, existing.id, it.isChecked) }
-        forceDark?.let { AppStyling.setForceDark(this, existing.id, it.isChecked) }
-        pendingCustomCss?.let { AppStyling.setCustomCss(this, existing.id, it) }
-        pendingAllowedDomains?.let { AppDomains.save(this, existing.id, it) }
-        useCustomTab?.let { switch ->
-            CustomTabLauncher.setUsesCustomTab(this, existing.id, switch.isChecked)
-            if (switch.isChecked) AppTasks.restart(this, existing.id)
-        }
+    /** The name and address, once their field or this screen is left. */
+    private fun saveTexts() {
+        val existing = app ?: return
+        if (loading) return
         val label = binding.appSettingsEtLabel.text.toString().trim().ifEmpty { existing.name }
-        val override = binding.appSettingsSwitchOverride.isChecked
-        lifecycleScope.launch {
-            val newIconUrl = when {
-                pickedIcon != null -> AppIcons.save(this@WebAppSettingsActivity, existing.id, pickedIcon!!, custom = true)
-                resetIcon -> {
-                    AppIcons.delete(this@WebAppSettingsActivity, existing.id)
-                    null
-                }
-                else -> existing.iconUrl
-            }
-            var updated = existing.copy(
+        val typed = normalizeUrl(binding.appSettingsEtUrl.text.toString().trim())
+        if (typed == null) {
+            Toast.makeText(this, "That isn't a valid http:// or https:// address, so the old one stays", Toast.LENGTH_LONG).show()
+            binding.appSettingsEtUrl.setText(existing.url)
+        }
+        val url = typed ?: existing.url
+        val moved = url != existing.url
+        if (label == existing.name && !moved) return
+        if (moved) {
+            closePageOnLeave = true
+            // An address that isn't YouTube's any more takes its mode with it
+            if (YouTubeModes.of(this, existing) !in YouTubeModes.offered(this, url)) YouTubeModes.clear(this, existing.id)
+        }
+        app = existing.copy(name = label, url = url)
+        saveApp {
+            it.copy(
                 name = label,
-                url = normalizedUrl,
-                iconUrl = newIconUrl,
-                startUrl = if (urlChanged) null else existing.startUrl,
-                scope = if (urlChanged) null else existing.scope,
-                overrideGlobal = override
-            ).let {
-                if (override) it.withSettings(current()) else it
+                url = url,
+                startUrl = if (moved) null else it.startUrl,
+                scope = if (moved) null else it.scope
+            )
+        }
+    }
+
+    /** Changes what is stored for this app, also when the screen closes right after. */
+    private fun saveApp(change: suspend (WebAppEntity) -> WebAppEntity) {
+        val appId = intent.getStringExtra(EXTRA_APP_ID) ?: return
+        lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                // One at a time, each starting from what the one before it left
+                saves.withLock {
+                    val stored = repository.getWebAppById(appId).firstOrNull() ?: return@withLock
+                    repository.updateWebApp(change(stored))
+                }
             }
-            repository.updateWebApp(updated)
-            if (urlChanged) AppTasks.restart(this@WebAppSettingsActivity, existing.id)
-            Toast.makeText(this@WebAppSettingsActivity, "Saved ${updated.name} settings", Toast.LENGTH_SHORT).show()
-            finish()
         }
     }
 
@@ -460,6 +639,7 @@ class WebAppSettingsActivity : CosmicActivity() {
 
     companion object {
         const val EXTRA_APP_ID = "extra_app_id"
+        private const val KEY_CLOSE_PAGE = "close_page"
         private const val KEY_JS = "js"
         private const val KEY_THIRD_PARTY = "third_party"
         private const val KEY_HTTP = "http"

@@ -62,6 +62,21 @@ If you've used Hermit or Native Alpha, Scaffandor does the same job, with ad blo
 - Leave an app while its video is fullscreen and it carries on in a small Picture-in-Picture window.
 - Playback pauses when your headphones are unplugged or disconnect.
 
+### Skipping parts of YouTube videos
+
+- Skips sponsors, intros, reminders to subscribe, the parts of music videos that aren't music, and more, as marked by viewers on [SponsorBlock](https://sponsor.ajay.app).
+- Off until you pick what to skip, in the YouTube app's own settings under **Skip parts of videos**.
+- Every skip can be undone. Videos nobody has marked play as usual.
+
+### App-like YouTube
+
+- Videos slide up over the page you're on. Swipe one down, or press back, and it shrinks to a small player that keeps playing while you browse.
+- Swipe the small player up, or tap it, to bring the video back, and swipe it down to close it.
+- Turn the phone, or tap the full screen button, and the video fills the screen.
+- Hides the buttons and popups that send you to YouTube's own app, and stops taps from flashing or selecting text.
+- Starts videos at the quality you choose, from 360p to 4K.
+- Turn it on in the YouTube app's own settings, under **App-like YouTube**.
+
 ### Desktop mode
 
 - Asks sites for their desktop version, the way Chrome on a phone does.
@@ -80,7 +95,7 @@ If you've used Hermit or Native Alpha, Scaffandor does the same job, with ad blo
 ### Home screen and shelf
 
 - **Folder widget:** a 2x2 home screen folder. Three big icons open apps directly, and the small icons open a panel with every app.
-- **Three layouts:** icons, grid, or list.
+- **Three layouts:** icons, grid, or list, picked with the customize button.
 - **Categories:** sort apps into groups such as Social or Work, and show one group at a time.
 - **Shortcuts:** put a single app on your home screen from its hold menu.
 - **Share to Scaffandor:** share a link from any app to open it in the browser or add it to your shelf.
@@ -165,8 +180,9 @@ Apart from the sites you open, the app itself only connects to:
 | jsDelivr | The ad blocker's helper scripts from uBlock Origin |
 | The sites you add | Fetching their icons |
 | The cover a page names | Showing it in the media notification |
+| SponsorBlock | Finding the parts to skip in a YouTube video, only if you turn that on. It gets the first four characters of a code made from the video's ID, which many videos share, not the ID itself |
 
-Searches typed into the browser's address bar go to Google. Sites you visit can still see your traffic, as they would in any browser.
+Searches typed into the browser's address bar go to Google, or to the search engine you pick. If you turn on search suggestions, so does what you type there as you type it, except addresses and anything in incognito tabs. Sites you visit can still see your traffic, as they would in any browser.
 
 ## Building from source
 
@@ -208,6 +224,8 @@ Bug reports and suggestions are welcome in [Issues](https://github.com/elsu3ian/
 ## Acknowledgements
 
 Ad blocking is possible thanks to Brave's [adblock-rust](https://github.com/brave/adblock-rust) and [adblock-resources](https://github.com/brave/adblock-resources), and to the people who maintain [EasyList](https://easylist.to), [uBlock Origin's filter lists](https://github.com/uBlockOrigin/uAssets), [Peter Lowe's list](https://pgl.yoyo.org/adservers/), and [AdGuard's filters](https://github.com/AdguardTeam/AdguardFilters).
+
+The parts to skip in YouTube videos come from [SponsorBlock](https://sponsor.ajay.app) and the viewers who mark them, under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
 ## License
 
